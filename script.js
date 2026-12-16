@@ -301,15 +301,45 @@ let databaseRecords = [];
 let studyTasks = [];
 let weeklyPlanRows = [];
 let lessonRows = [];
+let ownedLessonIds = new Set();
+let lessonOwnershipAvailable = false;
+let ownedChapterKeys = new Set();
+let lessonChapterRows = [];
+let isCatalogEditor = false;
+let catalogManagementAvailable = false;
+let chapterModalDraft = null;
 let lessonIdsByKey = new Map();
+let lessonChapterByKey = new Map();
 let hiddenLessonIds = new Set();
+let archivedLessonKeys = new Set();
+let collapsedLessonChapters = new Set();
+let initializedLessonChapters = new Set();
+let authStateGeneration = 0;
 let backendErrorMessage = "";
 let authMode = "signin";
+let editingLessonId = null;
 let tutorConversation = [];
 let tutorLoading = false;
 let tutorRequestVersion = 0;
 
 let currentVideoUrl = "";
+
+const FOCUS_TIMER_PRESETS = {
+  focus: { label: "Focus", minutes: 25 },
+  shortBreak: { label: "Short Break", minutes: 5 },
+  longBreak: { label: "Long Break", minutes: 15 },
+};
+
+let focusTimer = {
+  mode: "focus",
+  remainingMs: FOCUS_TIMER_PRESETS.focus.minutes * 60 * 1000,
+  deadline: null,
+  intervalId: null,
+  completionHandled: false,
+  listenersInitialized: false,
+};
+let focusAudioContext = null;
+let focusNotificationPromptAttempted = false;
 
 /* ========================================
    HELPERS
@@ -344,6 +374,22 @@ function escapeHTML(value) {
         "'": "&#39;",
       })[character],
   );
+}
+
+function safeLessonUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password
+    ) {
+      return "";
+    }
+    return url.href;
+  } catch {
+    return "";
+  }
 }
 
 /* ========================================
@@ -396,15 +442,39 @@ function lessonId(lesson) {
   return lessonIdsByKey.get(lessonArrayKey(lesson)) || null;
 }
 
+function normalizeChapterName(value) {
+  return String(value || "").trim().replace(/\s+/g, " ");
+}
+
+function lessonChapter(lesson) {
+  const key = lessonArrayKey(lesson);
+  if (lessonChapterByKey.has(key)) {
+    return lessonChapterByKey.get(key) || "Uncategorized";
+  }
+  return (
+    normalizeChapterName(String(lesson[1] || "").match(/^Chapter\s+\d+/i)?.[0]) ||
+    "Uncategorized"
+  );
+}
+
 function isLessonHidden(lesson) {
   const id = lessonId(lesson);
   const isBuiltIn = builtInLessons.some(
     (builtInLesson) => lessonArrayKey(builtInLesson) === lessonArrayKey(lesson),
   );
   return (
+    archivedLessonKeys.has(catalogIdentityKey(lesson[0], lesson[1], lesson[4])) ||
     (id && hiddenLessonIds.has(id)) ||
     (isBuiltIn && deletedBuiltInLessons.includes(lessonArrayKey(lesson)))
   );
+}
+
+function catalogIdentityKey(subject, title, videoUrl) {
+  return JSON.stringify([
+    String(subject || "").trim().toLocaleLowerCase(),
+    String(title || "").trim().replace(/\s+/g, " ").toLocaleLowerCase(),
+    String(videoUrl || "").trim(),
+  ]);
 }
 
 function visibleLessons() {
@@ -432,6 +502,16 @@ function friendlyBackendError(error) {
     return "Supabase could not be reached. Check your connection and the Supabase project URL.";
   }
   return message || "The request could not be completed. Please try again.";
+}
+
+function isMissingBackendObject(error) {
+  return (
+    error?.code === "42P01" ||
+    error?.code === "42883" ||
+    error?.code === "PGRST202" ||
+    error?.code === "PGRST205" ||
+    /does not exist|not found|schema cache/i.test(String(error?.message || ""))
+  );
 }
 
 function reportBackendError(action, error) {
@@ -471,6 +551,7 @@ function updateAuthUI() {
   $("#authButton").hidden = signedIn;
   $("#signOutButton").hidden = !signedIn;
   $("#authButton").textContent = "Sign in / Sign up";
+  updateCatalogManagementControls();
   if (!backendErrorMessage) {
     setBackendNotice(
       signedIn
@@ -478,6 +559,57 @@ function updateAuthUI() {
         : "Sign in to sync your progress, tasks, and study records across devices.",
     );
   }
+}
+
+function updateCatalogManagementControls() {
+  const unavailableForSignedInUser =
+    Boolean(currentUser) && !catalogManagementAvailable;
+  for (const selector of ["#lessonAdd", "#lessonChapterAdd"]) {
+    const button = $(selector);
+    if (!button) continue;
+    button.disabled = unavailableForSignedInUser;
+    button.title = unavailableForSignedInUser
+      ? "Secure catalog services are not installed yet. Lesson management is temporarily unavailable."
+      : "";
+  }
+}
+
+function setCurrentUser(user) {
+  const previousUserId = currentUser?.id || null;
+  const nextUserId = user?.id || null;
+  currentUser = user;
+  if (nextUserId !== previousUserId) {
+    authStateGeneration += 1;
+    ownedLessonIds = new Set();
+    lessonOwnershipAvailable = false;
+    ownedChapterKeys = new Set();
+    lessonChapterRows = [];
+    isCatalogEditor = false;
+    catalogManagementAvailable = false;
+    lessonRows = [];
+    lessonIdsByKey = new Map();
+    lessonChapterByKey = new Map();
+    hiddenLessonIds = new Set();
+    archivedLessonKeys = new Set();
+    savedLessons = user ? [] : legacySavedLessons.slice();
+    lessons.splice(0, lessons.length, ...builtInLessons, ...savedLessons);
+    renderSubjects();
+    renderLessons();
+  }
+}
+
+function captureAuthContext() {
+  return {
+    generation: authStateGeneration,
+    userId: currentUser?.id || null,
+  };
+}
+
+function isCurrentAuthContext(context) {
+  return (
+    context.generation === authStateGeneration &&
+    context.userId === (currentUser?.id || null)
+  );
 }
 
 function initSupabase() {
@@ -495,251 +627,574 @@ function initSupabase() {
   );
 
   supabaseClient.auth.onAuthStateChange((_event, session) => {
-    currentUser = session?.user || null;
+    setCurrentUser(session?.user || null);
+    const authContext = captureAuthContext();
     updateAuthUI();
     window.setTimeout(() => {
-      handleAuthStateChange().catch((error) =>
-        reportBackendError("Loading account data", error),
-      );
+      handleAuthStateChange(authContext).catch((error) => {
+        if (isCurrentAuthContext(authContext)) {
+          reportBackendError("Loading account data", error);
+        }
+      });
     }, 0);
   });
 
-  loadCurrentUser().catch((error) =>
-    reportBackendError("Checking sign-in", error),
-  );
+  const requestGeneration = authStateGeneration;
+  loadCurrentUser().catch((error) => {
+    if (requestGeneration === authStateGeneration) {
+      reportBackendError("Checking sign-in", error);
+    }
+  });
 }
 
-let loadedUserId = null;
+let loadedUserId;
+let loadedAuthGeneration;
 
 async function loadCurrentUser() {
+  const requestGeneration = authStateGeneration;
   const { data, error } = await supabaseClient.auth.getSession();
-  if (error) throw error;
-  currentUser = data.session?.user || null;
+  if (error) {
+    if (requestGeneration === authStateGeneration) throw error;
+    return;
+  }
+  if (requestGeneration !== authStateGeneration) return;
+  setCurrentUser(data.session?.user || null);
+  const authContext = captureAuthContext();
   updateAuthUI();
-  await handleAuthStateChange();
+  await handleAuthStateChange(authContext);
 }
 
-async function handleAuthStateChange() {
+async function handleAuthStateChange(authContext = captureAuthContext()) {
+  if (!isCurrentAuthContext(authContext)) return;
   updateAuthUI();
-  const nextUserId = currentUser?.id || null;
-  if (nextUserId === loadedUserId) return;
+  const nextUserId = authContext.userId;
+  if (
+    nextUserId === loadedUserId &&
+    authContext.generation === loadedAuthGeneration
+  ) return;
   tutorRequestVersion += 1;
   setTutorBusy(false);
   tutorConversation = [];
   renderTutorConversation();
   $("#tutorStatus").textContent = "Ask a question to get started.";
   loadedUserId = nextUserId;
+  loadedAuthGeneration = authContext.generation;
+
+  // Clear account-scoped state before awaiting another account's data.
+  completed = new Set();
+  completionRecords = [];
+  databaseRecords = [];
+  studyTasks = [];
+  weeklyPlanRows = [];
+  lessonRows = [];
+  ownedLessonIds = new Set();
+  lessonOwnershipAvailable = false;
+  ownedChapterKeys = new Set();
+  lessonChapterRows = [];
+  isCatalogEditor = false;
+  catalogManagementAvailable = false;
+  lessonIdsByKey = new Map();
+  hiddenLessonIds = new Set();
+  archivedLessonKeys = new Set();
+  savedLessons = currentUser ? [] : legacySavedLessons.slice();
+  lessons.splice(0, lessons.length, ...builtInLessons, ...savedLessons);
+  renderSubjects();
+  renderLessons();
+  renderDatabase();
+  renderToday();
+  renderCalendar();
+  updatePlanStats();
+  updateCatalogManagementControls();
 
   if (!currentUser) {
-    completed = new Set();
-    completionRecords = [];
-    databaseRecords = [];
-    studyTasks = [];
-    weeklyPlanRows = [];
-    lessonRows = [];
-    lessonIdsByKey = new Map();
-    hiddenLessonIds = new Set();
-    savedLessons = legacySavedLessons.slice();
-    lessons.splice(0, lessons.length, ...builtInLessons, ...savedLessons);
-    renderSubjects();
-    renderLessons();
-    renderDatabase();
-    renderToday();
-    renderCalendar();
-    updatePlanStats();
+    try {
+      const missingFallbackCount = await loadLessonCatalog(authContext);
+      if (!isCurrentAuthContext(authContext)) return;
+      renderSubjects();
+      renderLessons();
+      renderDatabase();
+      renderToday();
+      renderCalendar();
+      updatePlanStats();
+      setBackendNotice(
+        missingFallbackCount
+          ? `Shared lesson catalog loaded. ${missingFallbackCount} built-in lesson${missingFallbackCount === 1 ? " is" : "s are"} shown from the local fallback because they are not in Supabase yet.`
+          : "Shared lesson catalog loaded. Sign in to save private progress and study data.",
+        "info",
+      );
+    } catch (error) {
+      if (!isCurrentAuthContext(authContext)) return;
+      renderSubjects();
+      renderLessons();
+      reportBackendError("Loading the shared lesson library", error);
+      loadedUserId = undefined;
+      loadedAuthGeneration = undefined;
+    }
     return;
   }
 
   try {
-    await migrateLegacyLessons();
-    await loadLessonCatalog();
-    await migrateLegacyHiddenLessons();
-    await loadHiddenLessons();
-    await migrateLegacyCompletions();
-    await loadCompletedLessons();
-    await loadStudyRecords();
-    await loadTasks();
-    await loadWeeklyPlan();
-    localStorage.removeItem("studyos_lessons");
-    localStorage.removeItem("studyos_completed");
-    localStorage.removeItem("studyos_deleted_builtin_lessons");
-    deletedBuiltInLessons = [];
-    legacySavedLessons.splice(0);
-    legacyCompletedTitles = [];
+    let lessonOwnershipError = null;
+    try {
+      if (!(await loadMyLessonIds(authContext))) return;
+    } catch (error) {
+      if (!isCurrentAuthContext(authContext)) return;
+      lessonOwnershipError = error;
+      ownedLessonIds = new Set();
+    }
+    let catalogAccessError = null;
+    if (!lessonOwnershipError) {
+      try {
+        if (!(await loadCatalogAccess(authContext))) return;
+      } catch (error) {
+        if (!isCurrentAuthContext(authContext)) return;
+        catalogAccessError = error;
+        isCatalogEditor = false;
+        ownedChapterKeys = new Set();
+      }
+    }
+
+    let missingFallbackCount = await loadLessonCatalog(authContext);
+    if (!isCurrentAuthContext(authContext)) return;
+    if (!lessonOwnershipError && catalogManagementAvailable) {
+      if (!(await migrateLegacyLessons(authContext))) return;
+      missingFallbackCount = await loadLessonCatalog(authContext);
+      if (!isCurrentAuthContext(authContext)) return;
+    }
+    renderSubjects();
+    renderLessons();
+    if (!(await migrateLegacyHiddenLessons(authContext))) return;
+    if (!(await loadHiddenLessons(authContext))) return;
+    if (!(await migrateLegacyCompletions(authContext))) return;
+    if (!(await loadCompletedLessons(authContext))) return;
+    if (!(await loadStudyRecords(authContext))) return;
+    if (!(await loadTasks(authContext))) return;
+    if (!(await loadWeeklyPlan(authContext))) return;
+    if (!isCurrentAuthContext(authContext)) return;
+    if (!legacyCompletedTitles.length) {
+      localStorage.removeItem("studyos_completed");
+    }
+    if (!deletedBuiltInLessons.length) {
+      localStorage.removeItem("studyos_deleted_builtin_lessons");
+    }
+    if (!lessonOwnershipError && catalogManagementAvailable) {
+      localStorage.removeItem("studyos_lessons");
+      legacySavedLessons.splice(0);
+    }
     renderSubjects();
     renderLessons();
     renderDatabase();
     renderToday();
     renderCalendar();
     updatePlanStats();
-    setBackendNotice(
-      `Signed in as ${currentUser.email}. Your study data is synced.`,
-    );
+    if (lessonOwnershipError) {
+      setBackendNotice(
+        `Signed in as ${currentUser.email}. Your private study data is synced, but saved-lesson ownership could not be loaded. ${friendlyBackendError(lessonOwnershipError)}`,
+        "error",
+      );
+      loadedUserId = undefined;
+      loadedAuthGeneration = undefined;
+    } else if (catalogAccessError) {
+      setBackendNotice(
+        `Signed in as ${currentUser.email}. Personal data is synced, but chapter-management permissions could not be loaded. ${friendlyBackendError(catalogAccessError)}`,
+        "error",
+      );
+    } else if (!catalogManagementAvailable) {
+      setBackendNotice(
+        `Signed in as ${currentUser.email}. Your private study data is synced. Shared lessons are browseable, but add, edit, archive, and chapter controls stay disabled until the secure catalog migration is installed.`,
+        "info",
+      );
+    } else {
+      setBackendNotice(
+        missingFallbackCount
+          ? `Signed in as ${currentUser.email}. Personal data is synced. ${missingFallbackCount} built-in lesson${missingFallbackCount === 1 ? " is" : "s are"} shown from the local fallback because they are not in Supabase yet.`
+          : `Signed in as ${currentUser.email}. Your study data is synced.`,
+        "info",
+      );
+    }
   } catch (error) {
-    loadedUserId = null;
+    if (!isCurrentAuthContext(authContext)) return;
+    loadedUserId = undefined;
+    loadedAuthGeneration = undefined;
     throw error;
   }
 }
 
-async function migrateLegacyLessons() {
-  for (const lesson of legacySavedLessons) {
-    const { data: existing, error: lookupError } = await supabaseClient
-      .from("lessons")
-      .select("id")
-      .eq("owner_user_id", currentUser.id)
-      .eq("subject", lesson[0])
-      .eq("title", lesson[1])
-      .eq("video_url", lesson[4] || "")
-      .maybeSingle();
-    if (lookupError) throw lookupError;
-    if (existing) continue;
+async function loadMyLessonIds(authContext) {
+  if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
 
-    const { error } = await supabaseClient.from("lessons").insert({
-      owner_user_id: currentUser.id,
-      subject: lesson[0],
-      chapter: lesson[1].match(/^Chapter\s+\d+/)?.[0] || "",
-      title: lesson[1],
-      lesson_type: lesson[2],
-      teacher: lesson[3] || "",
-      video_url: lesson[4] || "",
-    });
-    if (error) throw error;
+  const { data, error } = await supabaseClient.rpc("my_lesson_ids");
+  if (error) {
+    if (!isCurrentAuthContext(authContext)) return false;
+    const missingRpc =
+      error.code === "PGRST202" ||
+      error.code === "42883" ||
+      /my_lesson_ids.*(not found|does not exist)|schema cache/i.test(
+        String(error.message || ""),
+      );
+    if (missingRpc) {
+      throw new Error(
+        "The secure lesson-ownership service (my_lesson_ids) is not available. Apply the reviewed database migration before loading signed-in lesson ownership. Lesson owner IDs were not queried directly.",
+      );
+    }
+    throw new Error(
+      `Could not load secure lesson ownership IDs: ${friendlyBackendError(error)}`,
+    );
   }
+  if (!isCurrentAuthContext(authContext)) return false;
+  if (!Array.isArray(data)) {
+    throw new Error("The secure lesson-ownership service returned an invalid response.");
+  }
+
+  const ids = data.map((entry) =>
+    typeof entry === "string"
+      ? entry
+      : entry?.my_lesson_ids ?? entry?.lesson_id,
+  );
+  if (ids.some((id) => typeof id !== "string" || !id)) {
+    throw new Error("The secure lesson-ownership service returned invalid lesson IDs.");
+  }
+
+  ownedLessonIds = new Set(ids);
+  lessonOwnershipAvailable = true;
+  return true;
 }
 
-async function loadLessonCatalog() {
-  const { data, error } = await supabaseClient
-    .from("lessons")
-    .select(
-      "id, owner_user_id, subject, chapter, title, lesson_type, teacher, video_url, duration",
-    );
-  if (error) throw error;
+function lessonChapterKey(subject, chapter) {
+  return JSON.stringify([
+    String(subject || "").trim(),
+    normalizeChapterName(chapter).toLocaleLowerCase(),
+  ]);
+}
 
-  lessonRows = data || [];
+async function loadCatalogAccess(authContext) {
+  if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
+
+  const [versionResult, editorResult, chaptersResult] = await Promise.all([
+    supabaseClient.rpc("catalog_management_version"),
+    supabaseClient.rpc("is_catalog_editor"),
+    supabaseClient.rpc("my_lesson_chapters"),
+  ]);
+  if (!isCurrentAuthContext(authContext)) return false;
+  if (
+    versionResult.error ||
+    editorResult.error ||
+    chaptersResult.error
+  ) {
+    const errors = [versionResult.error, editorResult.error, chaptersResult.error].filter(Boolean);
+    if (errors.every(isMissingBackendObject)) {
+      catalogManagementAvailable = false;
+      isCatalogEditor = false;
+      ownedChapterKeys = new Set();
+      updateCatalogManagementControls();
+      return true;
+    }
+    throw errors[0];
+  }
+  if (
+    Number(versionResult.data) !== 1 ||
+    typeof editorResult.data !== "boolean" ||
+    !Array.isArray(chaptersResult.data)
+  ) {
+    throw new Error("The secure lesson-management service returned invalid data.");
+  }
+
+  catalogManagementAvailable = true;
+  isCatalogEditor = editorResult.data;
+  ownedChapterKeys = new Set(
+    chaptersResult.data.map((chapter) =>
+      lessonChapterKey(chapter.subject, chapter.name),
+    ),
+  );
+  updateCatalogManagementControls();
+  return true;
+}
+
+async function migrateLegacyLessons(authContext) {
+  for (const lesson of legacySavedLessons) {
+    if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
+    const existing = lessonRows.some(
+      (row) =>
+        ownedLessonIds.has(row.id) &&
+        row.subject === lesson[0] &&
+        row.title === lesson[1] &&
+        (row.video_url || "") === (lesson[4] || ""),
+    );
+    if (existing) continue;
+
+    const { data, error } = await supabaseClient
+      .from("lessons")
+      .insert({
+        subject: lesson[0],
+        chapter: lesson[1].match(/^Chapter\s+\d+/)?.[0] || "",
+        title: lesson[1],
+        lesson_type: lesson[2],
+        teacher: lesson[3] || "",
+        video_url: lesson[4] || "",
+      })
+      .select("id")
+      .single();
+    if (error) throw error;
+    if (!isCurrentAuthContext(authContext)) return false;
+    if (!data?.id) throw new Error("The saved lesson was created without returning its ID.");
+    ownedLessonIds.add(data.id);
+  }
+  return isCurrentAuthContext(authContext);
+}
+
+function refreshLessonCatalog() {
   lessonIdsByKey = new Map(
     lessonRows.map((row) => [lessonRowKey(row), row.id]),
   );
-  savedLessons = lessonRows
-    .filter((row) => row.owner_user_id === currentUser.id)
-    .map(lessonArrayFromRow);
-  lessons.splice(0, lessons.length, ...builtInLessons, ...savedLessons);
+  lessonChapterByKey = new Map(
+    lessonRows.map((row) => [
+      lessonRowKey(row),
+      normalizeChapterName(row.chapter),
+    ]),
+  );
+  savedLessons = currentUser
+    ? lessonRows
+        .filter((row) => ownedLessonIds.has(row.id))
+        .map(lessonArrayFromRow)
+    : legacySavedLessons.slice();
+
+  const databaseKeys = new Set(
+    lessonRows.map((row) => catalogIdentityKey(row.subject, row.title, row.video_url)),
+  );
+  const includedFallbackKeys = new Set();
+  const fallbackLessons = builtInLessons.filter((lesson) => {
+    const key = catalogIdentityKey(lesson[0], lesson[1], lesson[4]);
+    if (databaseKeys.has(key) || includedFallbackKeys.has(key)) return false;
+    includedFallbackKeys.add(key);
+    return true;
+  });
+
+  const catalog = [...fallbackLessons, ...lessonRows.map(lessonArrayFromRow)];
+  const includedKeys = new Set([
+    ...databaseKeys,
+    ...fallbackLessons.map((lesson) => catalogIdentityKey(lesson[0], lesson[1], lesson[4])),
+  ]);
+  if (!currentUser) {
+    for (const lesson of legacySavedLessons) {
+      const key = catalogIdentityKey(lesson[0], lesson[1], lesson[4]);
+      if (includedKeys.has(key)) continue;
+      includedKeys.add(key);
+      catalog.push(lesson);
+    }
+  } else if (!lessonOwnershipAvailable) {
+    for (const lesson of legacySavedLessons) {
+      const key = catalogIdentityKey(lesson[0], lesson[1], lesson[4]);
+      if (includedKeys.has(key)) continue;
+      includedKeys.add(key);
+      catalog.push(lesson);
+    }
+  }
+  lessons.splice(0, lessons.length, ...catalog);
+  return fallbackLessons.length;
 }
 
-async function migrateLegacyHiddenLessons() {
+async function loadLessonCatalog(authContext = captureAuthContext()) {
+  if (!isCurrentAuthContext(authContext)) return false;
+  const { data, error } = await supabaseClient
+    .from("lessons")
+    .select("id, subject, chapter, title, lesson_type, teacher, video_url, duration, created_at")
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  if (!isCurrentAuthContext(authContext)) return false;
+
+  const { data: chapters, error: chapterError } = await supabaseClient
+    .from("lesson_chapters")
+    .select("subject, name, created_at")
+    .order("subject", { ascending: true })
+    .order("name", { ascending: true });
+  if (chapterError && !isMissingBackendObject(chapterError)) throw chapterError;
+  if (!isCurrentAuthContext(authContext)) return false;
+
+  const { data: archivedKeys, error: archiveError } = await supabaseClient.rpc(
+    "archived_builtin_lesson_keys",
+  );
+  if (archiveError && !isMissingBackendObject(archiveError)) throw archiveError;
+  if (!isCurrentAuthContext(authContext)) return false;
+
+  lessonRows = data || [];
+  lessonChapterRows = chapterError ? [] : chapters || [];
+  archivedLessonKeys = new Set(
+    (archiveError ? [] : archivedKeys || []).map((row) =>
+      catalogIdentityKey(row.subject, row.title, row.video_url),
+    ),
+  );
+  return refreshLessonCatalog();
+}
+
+async function migrateLegacyHiddenLessons(authContext) {
+  const unresolvedKeys = [];
   for (const key of deletedBuiltInLessons) {
+    if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
     const lesson = lessonRows.find((row) => lessonRowKey(row) === key);
-    if (!lesson) continue;
+    if (!lesson) {
+      unresolvedKeys.push(key);
+      continue;
+    }
     const { data: existing, error: lookupError } = await supabaseClient
       .from("user_hidden_lessons")
       .select("lesson_id")
-      .eq("user_id", currentUser.id)
+      .eq("user_id", authContext.userId)
       .eq("lesson_id", lesson.id)
       .maybeSingle();
     if (lookupError) throw lookupError;
+    if (!isCurrentAuthContext(authContext)) return false;
     if (existing) continue;
     const { error } = await supabaseClient.from("user_hidden_lessons").insert({
-      user_id: currentUser.id,
+      user_id: authContext.userId,
       lesson_id: lesson.id,
     });
     if (error) throw error;
+    if (!isCurrentAuthContext(authContext)) return false;
   }
+  deletedBuiltInLessons = unresolvedKeys;
+  if (unresolvedKeys.length) {
+    localStorage.setItem(
+      "studyos_deleted_builtin_lessons",
+      JSON.stringify(unresolvedKeys),
+    );
+  } else {
+    localStorage.removeItem("studyos_deleted_builtin_lessons");
+  }
+  return isCurrentAuthContext(authContext);
 }
 
-async function loadHiddenLessons() {
+async function loadHiddenLessons(authContext) {
+  if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
   const { data, error } = await supabaseClient
     .from("user_hidden_lessons")
     .select("lesson_id")
-    .eq("user_id", currentUser.id);
+    .eq("user_id", authContext.userId);
   if (error) throw error;
+  if (!isCurrentAuthContext(authContext)) return false;
   hiddenLessonIds = new Set((data || []).map((row) => row.lesson_id));
+  return true;
 }
 
-async function migrateLegacyCompletions() {
-  const idsToComplete = new Set();
+async function migrateLegacyCompletions(authContext) {
+  const candidatesByTitle = new Map();
   for (const lesson of lessons) {
-    if (
-      legacyCompletedTitles.includes(lesson[1]) &&
-      lesson[2] !== "Course Library" &&
-      lessonId(lesson)
-    ) {
-      idsToComplete.add(lessonId(lesson));
-    }
+    if (lesson[2] === "Course Library") continue;
+    const title = String(lesson[1] || "");
+    if (!candidatesByTitle.has(title)) candidatesByTitle.set(title, []);
+    candidatesByTitle.get(title).push({ lesson, id: lessonId(lesson) });
   }
 
-  for (const id of idsToComplete) {
+  const progressToMigrate = legacyCompletedTitles
+    .map((title) => ({ title, candidates: candidatesByTitle.get(title) || [] }))
+    // The old localStorage format kept titles only. A title shared by multiple
+    // subjects or videos cannot be attributed safely, so keep it for recovery.
+    .filter(({ candidates }) => candidates.length === 1 && candidates[0].id);
+  const migratedTitles = new Set();
+  for (const { title, candidates } of progressToMigrate) {
+    if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
+    const id = candidates[0].id;
     const { data: existing, error: lookupError } = await supabaseClient
       .from("completed_lessons")
       .select("id")
-      .eq("user_id", currentUser.id)
+      .eq("user_id", authContext.userId)
       .eq("lesson_id", id)
       .maybeSingle();
     if (lookupError) throw lookupError;
-    if (existing) continue;
-    const { error } = await supabaseClient.from("completed_lessons").insert({
-      user_id: currentUser.id,
-      lesson_id: id,
-    });
-    if (error) throw error;
+    if (!isCurrentAuthContext(authContext)) return false;
+    if (!existing) {
+      const { error } = await supabaseClient.from("completed_lessons").insert({
+        user_id: authContext.userId,
+        lesson_id: id,
+      });
+      // Another tab may have migrated the same completion concurrently.
+      if (error && error.code !== "23505") throw error;
+    }
+    if (!isCurrentAuthContext(authContext)) return false;
+    migratedTitles.add(title);
   }
+  // Keep unmatched and ambiguous title-only progress in localStorage instead
+  // of guessing or deleting it. It can be migrated once its lesson is clear.
+  legacyCompletedTitles = legacyCompletedTitles.filter((title) => !migratedTitles.has(title));
+  if (legacyCompletedTitles.length) {
+    localStorage.setItem("studyos_completed", JSON.stringify(legacyCompletedTitles));
+  } else {
+    localStorage.removeItem("studyos_completed");
+  }
+  return isCurrentAuthContext(authContext);
 }
 
-async function loadCompletedLessons() {
+async function loadCompletedLessons(authContext) {
+  if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
   const { data, error } = await supabaseClient
     .from("completed_lessons")
     .select("id, lesson_id, completed_at")
-    .eq("user_id", currentUser.id);
+    .eq("user_id", authContext.userId);
   if (error) throw error;
+  if (!isCurrentAuthContext(authContext)) return false;
   completionRecords = data || [];
   completed = new Set(completionRecords.map((row) => row.lesson_id));
   renderCurrentStreak();
+  return true;
 }
 
-async function loadStudyRecords() {
+async function loadStudyRecords(authContext) {
+  if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
   const { data, error } = await supabaseClient
     .from("study_records")
     .select("*")
-    .eq("user_id", currentUser.id)
+    .eq("user_id", authContext.userId)
     .order("created_at", { ascending: false });
   if (error) throw error;
+  if (!isCurrentAuthContext(authContext)) return false;
   databaseRecords = data || [];
+  return true;
 }
 
-async function loadTasks() {
+async function loadTasks(authContext) {
+  if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
   const { data, error } = await supabaseClient
     .from("study_tasks")
     .select("*")
-    .eq("user_id", currentUser.id)
+    .eq("user_id", authContext.userId)
     .order("scheduled_date", { ascending: true })
     .order("scheduled_time", { ascending: true });
   if (error) throw error;
+  if (!isCurrentAuthContext(authContext)) return false;
   studyTasks = data || [];
+  return true;
 }
 
-async function loadWeeklyPlan() {
+async function loadWeeklyPlan(authContext) {
+  if (!isCurrentAuthContext(authContext) || !authContext.userId) return false;
   let { data, error } = await supabaseClient
     .from("weekly_plan")
     .select("*")
-    .eq("user_id", currentUser.id);
+    .eq("user_id", authContext.userId);
   if (error) throw error;
+  if (!isCurrentAuthContext(authContext)) return false;
 
   if (!data?.length) {
     const { data: templates, error: templateError } = await supabaseClient
       .from("weekly_plan_templates")
       .select("day_of_week, subject, task, duration");
     if (templateError) throw templateError;
+    if (!isCurrentAuthContext(authContext)) return false;
     if (templates?.length) {
       const { error: insertError } = await supabaseClient
         .from("weekly_plan")
-        .insert(templates.map((row) => ({ ...row, user_id: currentUser.id })));
+        .insert(templates.map((row) => ({ ...row, user_id: authContext.userId })));
       if (insertError && insertError.code !== "23505") throw insertError;
+      if (!isCurrentAuthContext(authContext)) return false;
       ({ data, error } = await supabaseClient
         .from("weekly_plan")
         .select("*")
-        .eq("user_id", currentUser.id));
+        .eq("user_id", authContext.userId));
       if (error) throw error;
+      if (!isCurrentAuthContext(authContext)) return false;
     }
   }
   weeklyPlanRows = data || [];
+  return true;
 }
 
 function authErrorMessage(error) {
@@ -841,6 +1296,7 @@ function openRecordForm(record = null) {
 async function saveStudyRecord(event) {
   event.preventDefault();
   if (!requireSignedIn()) return;
+  const authContext = captureAuthContext();
   const form = event.currentTarget;
   const id = form.elements.id.value;
   const payload = recordPayload(form);
@@ -855,10 +1311,11 @@ async function saveStudyRecord(event) {
         .from("study_records")
         .update(payload)
         .eq("id", id)
-        .eq("user_id", currentUser.id)
+        .eq("user_id", authContext.userId)
         .select()
         .single();
       if (error) throw error;
+      if (!isCurrentAuthContext(authContext)) return;
       savedRecord = data;
       databaseRecords = databaseRecords.map((record) =>
         record.id === id ? savedRecord : record,
@@ -866,10 +1323,11 @@ async function saveStudyRecord(event) {
     } else {
       const { data, error } = await supabaseClient
         .from("study_records")
-        .insert({ ...payload, user_id: currentUser.id })
+        .insert({ ...payload, user_id: authContext.userId })
         .select()
         .single();
       if (error) throw error;
+      if (!isCurrentAuthContext(authContext)) return;
       savedRecord = data;
       databaseRecords.unshift(savedRecord);
     }
@@ -877,6 +1335,7 @@ async function saveStudyRecord(event) {
     renderDatabase();
     toast(id ? "Record updated" : "Record saved");
   } catch (error) {
+    if (!isCurrentAuthContext(authContext)) return;
     $("#recordFormMessage").textContent = friendlyBackendError(error);
     reportBackendError("Saving study record", error);
   } finally {
@@ -886,13 +1345,15 @@ async function saveStudyRecord(event) {
 
 async function deleteStudyRecord(id) {
   if (!requireSignedIn()) return;
+  const authContext = captureAuthContext();
   const recordIndex = databaseRecords.findIndex((record) => record.id === id);
   if (recordIndex < 0) return;
   const record = databaseRecords[recordIndex];
   if (!confirm(`Delete the ${record.record_type} record “${record.topic}”?`))
     return;
 
-  const userId = currentUser.id;
+  if (!isCurrentAuthContext(authContext)) return;
+  const userId = authContext.userId;
   databaseRecords.splice(recordIndex, 1);
   renderDatabase();
 
@@ -905,15 +1366,16 @@ async function deleteStudyRecord(id) {
       .select("id")
       .maybeSingle();
     if (error) throw error;
+    if (!isCurrentAuthContext(authContext)) return;
     if (!data)
       throw new Error("This record was not found or is no longer available.");
     toast("Record deleted");
   } catch (error) {
-    if (currentUser?.id === userId) {
+    if (isCurrentAuthContext(authContext)) {
       databaseRecords.splice(recordIndex, 0, record);
       renderDatabase();
+      reportBackendError("Deleting study record", error);
     }
-    reportBackendError("Deleting study record", error);
   }
 }
 
@@ -930,10 +1392,11 @@ function openTaskForm() {
 async function addTask(event) {
   event.preventDefault();
   if (!requireSignedIn()) return;
+  const authContext = captureAuthContext();
   const form = event.currentTarget;
   const fields = new FormData(form);
   const payload = {
-    user_id: currentUser.id,
+    user_id: authContext.userId,
     title: String(fields.get("title") || "").trim(),
     subject: String(fields.get("subject") || "").trim(),
     scheduled_date: String(fields.get("scheduled_date") || ""),
@@ -950,6 +1413,7 @@ async function addTask(event) {
       .select()
       .single();
     if (error) throw error;
+    if (!isCurrentAuthContext(authContext)) return;
     studyTasks.push(data);
     studyTasks.sort((a, b) =>
       `${a.scheduled_date}${a.scheduled_time || ""}`.localeCompare(
@@ -962,6 +1426,7 @@ async function addTask(event) {
     updatePlanStats();
     toast("Task saved");
   } catch (error) {
+    if (!isCurrentAuthContext(authContext)) return;
     $("#taskFormMessage").textContent = friendlyBackendError(error);
     reportBackendError("Saving task", error);
   } finally {
@@ -975,6 +1440,7 @@ async function updateTask(id, changes) {
     renderCalendar();
     return;
   }
+  const authContext = captureAuthContext();
   const previous = studyTasks.find((task) => task.id === id);
   if (!previous) return;
   const previousStatus = previous.status;
@@ -987,31 +1453,36 @@ async function updateTask(id, changes) {
       .from("study_tasks")
       .update(changes)
       .eq("id", id)
-      .eq("user_id", currentUser.id)
+      .eq("user_id", authContext.userId)
       .select()
       .single();
     if (error) throw error;
+    if (!isCurrentAuthContext(authContext)) return;
     Object.assign(previous, data);
     renderToday();
     renderCalendar();
     updatePlanStats();
   } catch (error) {
-    previous.status = previousStatus;
-    renderToday();
-    renderCalendar();
-    updatePlanStats();
-    reportBackendError("Updating task", error);
+    if (isCurrentAuthContext(authContext)) {
+      previous.status = previousStatus;
+      renderToday();
+      renderCalendar();
+      updatePlanStats();
+      reportBackendError("Updating task", error);
+    }
   }
 }
 
 async function deleteTask(id) {
   if (!requireSignedIn()) return;
+  const authContext = captureAuthContext();
   const taskIndex = studyTasks.findIndex((task) => task.id === id);
   if (taskIndex < 0) return;
   const task = studyTasks[taskIndex];
   if (!confirm(`Delete the task “${task.title}”?`)) return;
 
-  const userId = currentUser.id;
+  if (!isCurrentAuthContext(authContext)) return;
+  const userId = authContext.userId;
   studyTasks.splice(taskIndex, 1);
   renderToday();
   renderCalendar();
@@ -1026,17 +1497,18 @@ async function deleteTask(id) {
       .select("id")
       .maybeSingle();
     if (error) throw error;
+    if (!isCurrentAuthContext(authContext)) return;
     if (!data)
       throw new Error("This task was not found or is no longer available.");
     toast("Task deleted");
   } catch (error) {
-    if (currentUser?.id === userId) {
+    if (isCurrentAuthContext(authContext)) {
       studyTasks.splice(taskIndex, 0, task);
       renderToday();
       renderCalendar();
       updatePlanStats();
+      reportBackendError("Deleting task", error);
     }
-    reportBackendError("Deleting task", error);
   }
 }
 
@@ -1324,217 +1796,200 @@ function renderToday() {
 
 function renderLessons() {
   const search = $("#lessonSearch").value.toLowerCase().trim();
-
   const filter = $("#subjectFilter").value;
-
   const filtered = visibleLessons().filter((lesson) => {
     const matchesSubject = filter === "All subjects" || lesson[0] === filter;
-
-    const matchesSearch = lesson.join(" ").toLowerCase().includes(search);
-
+    const matchesSearch = `${lesson.join(" ")} ${lessonChapter(lesson)}`
+      .toLowerCase()
+      .includes(search);
     return matchesSubject && matchesSearch;
   });
-
   const grid = $("#lessonGrid");
 
-  if (!filtered.length) {
-    grid.innerHTML = `
-            <p style="color:var(--muted)">
-                No lessons found.
-            </p>
-        `;
+  const groups = new Map();
+  filtered.forEach((lesson, lessonIndex) => {
+    const chapter = lessonChapter(lesson);
+    const key = lessonChapterKey(lesson[0], chapter);
+    if (!groups.has(key)) groups.set(key, { key, subject: lesson[0], chapter, entries: [] });
+    groups.get(key).entries.push({ lesson, lessonIndex });
+  });
 
+  lessonChapterRows.forEach((chapterRow) => {
+    const key = lessonChapterKey(chapterRow.subject, chapterRow.name);
+    const matchesSubject = filter === "All subjects" || chapterRow.subject === filter;
+    const matchesSearch = `${chapterRow.subject} ${chapterRow.name}`.toLowerCase().includes(search);
+    if (!groups.has(key) && matchesSubject && matchesSearch) {
+      groups.set(key, {
+        key,
+        subject: chapterRow.subject,
+        chapter: chapterRow.name,
+        entries: [],
+      });
+    }
+  });
+
+  if (!groups.size) {
+    grid.innerHTML = `<p class="lesson-empty">No lessons or chapters found.</p>`;
     return;
   }
 
-  grid.innerHTML = filtered
-    .map((lesson, index) => {
+  const chapterGroups = Array.from(groups.values());
+  grid.innerHTML = chapterGroups
+    .map((chapterGroup, chapterIndex) => {
+      const { key: chapterKey, subject: chapterSubject, chapter } = chapterGroup;
+      const chapterLessons = chapterGroup.entries;
+      if (!initializedLessonChapters.has(chapterKey)) {
+        initializedLessonChapters.add(chapterKey);
+        if (chapterIndex > 0) collapsedLessonChapters.add(chapterKey);
+      }
+      const contentId = `lesson-chapter-content-${chapterIndex}`;
+      const collapsed = collapsedLessonChapters.has(chapterKey);
+      const allChapterLessons = lessons.filter(
+        (lesson) =>
+          lesson[0] === chapterSubject && lessonChapter(lesson) === chapter,
+      );
+      const chapterIds = allChapterLessons.map((lesson) => lessonId(lesson));
+      const canManageChapter = Boolean(currentUser) && chapter !== "Uncategorized" && (
+        isCatalogEditor ||
+        (ownedChapterKeys.has(chapterKey) && allChapterLessons.every((lesson) => {
+          const id = lessonId(lesson);
+          return Boolean(id && ownedLessonIds.has(id));
+        }))
+      );
+
+      const chapterControls = canManageChapter
+        ? `<div class="lesson-chapter-actions" aria-label="Manage ${escapeHTML(chapter)} chapter">
+            <button class="icon-btn chapter-edit" type="button" data-chapter-index="${chapterIndex}" aria-label="Edit ${escapeHTML(chapterSubject)} ${escapeHTML(chapter)} chapter" title="Edit chapter"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>
+            <button class="icon-btn chapter-delete" type="button" data-chapter-index="${chapterIndex}" aria-label="Delete ${escapeHTML(chapterSubject)} ${escapeHTML(chapter)} chapter" title="Delete chapter"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="m6 7 1 13h10l1-13M9 7V4h6v3"/></svg></button>
+          </div>`
+        : "";
+
+      const lessonCards = chapterLessons
+        .map(({ lesson, lessonIndex }) => {
       const subject = escapeHTML(lesson[0]);
-
       const title = escapeHTML(lesson[1]);
-
       const type = escapeHTML(lesson[2]);
-
       const teacher = escapeHTML(lesson[3]);
-
-      const url = escapeHTML(lesson[4]);
-
+      const safeUrl = safeLessonUrl(lesson[4]);
+      const url = escapeHTML(safeUrl);
       const isPortal = type === "Course Library";
-
       const currentLessonId = lessonId(lesson);
       const done = currentLessonId ? completed.has(currentLessonId) : false;
+      const isOwnedLesson = canEditLesson(currentLessonId);
 
       return `
+        <article class="lesson ${subject.toLowerCase()}">
+          <div class="thumb">
+            <b>${subject} · ${title}</b>
+            ${isPortal || !safeUrl ? "" : `<button class="play" data-video="${lessonIndex}" type="button" title="Play lesson" aria-label="Play ${title}">▶</button>`}
+          </div>
+          <div class="lesson-body">
+            <span class="tag">${type}</span>
+            <h3>${title}</h3>
+            <small>${isPortal ? teacher : `${type} · ${escapeHTML(chapter)}`}</small>
+            ${isPortal
+              ? `<div class="lesson-card-actions">${safeUrl ? `<button class="primary portal-btn" data-url="${url}" type="button">Open portal ↗</button>` : `<span class="tag">Link unavailable</span>`}</div>`
+              : `<label class="lesson-completion"><input class="check lesson-check" type="checkbox" data-lesson-id="${currentLessonId || ""}" ${done ? "checked" : ""}> Completed</label>`}
+            <div class="lesson-card-actions">
+              ${isOwnedLesson ? `<button class="icon-btn lesson-edit" data-lesson-index="${lessons.indexOf(lesson)}" type="button" aria-label="Edit ${title}" title="Edit lesson"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg></button>` : ""}
+              ${currentLessonId
+                ? `<button class="lesson-delete" data-lesson-index="${lessons.indexOf(lesson)}" type="button" title="${isOwnedLesson ? "Archive lesson" : "Hide from my library"}" aria-label="${isOwnedLesson ? "Archive" : "Hide"} ${title}${isOwnedLesson ? " for everyone while preserving progress" : " from your library"}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="m6 7 1 13h10l1-13M9 7V4h6v3" /></svg></button>`
+                : ""}
+            </div>
+          </div>
+        </article>`;
+        })
+        .join("");
 
-                    <article
-                        class="lesson ${subject.toLowerCase()}">
-
-                        <div class="thumb">
-
-                            <b>
-                                ${subject}
-                                ·
-                                ${title}
-                            </b>
-
-
-                            ${
-                              isPortal
-                                ? ""
-                                : `
-
-                                    <button
-                                        class="play"
-                                        data-video="${index}"
-                                        title="Play lesson">
-
-                                        ▶
-
-                                    </button>
-
-                                `
-                            }
-
-                        </div>
-
-
-                        <div class="lesson-body">
-
-                            <span class="tag">
-                                ${type}
-                            </span>
-
-
-                            <h3>
-                                ${title}
-                            </h3>
-
-
-                            <small>
-
-                                ${
-                                  isPortal
-                                    ? teacher
-                                    : type + " · Chapter lesson"
-                                }
-
-                            </small>
-
-
-                            ${
-                              isPortal
-                                ? `
-
-                                    <div
-                                        style="margin-top:12px">
-
-                                        <button
-                                            class="primary portal-btn"
-                                            data-url="${url}">
-
-                                            Open portal ↗
-
-                                        </button>
-
-                                    </div>
-
-                                `
-                                : `
-
-                                    <label
-                                        style="
-                                            display:flex;
-                                            gap:8px;
-                                            align-items:center;
-                                            margin-top:12px;
-                                            font-size:12px;
-                                            color:var(--muted)
-                                        ">
-
-                                        <input
-                                            class="check lesson-check"
-                                            type="checkbox"
-                                            data-lesson-id="${currentLessonId || ""}"
-                                            ${done ? "checked" : ""}
-                                        >
-
-                                        Completed
-
-                                    </label>
-
-                                `
-                            }
-
-                            ${
-                              savedLessons.includes(lesson) ||
-                              lesson[2] === "Video"
-                                ? `
-                                    <button
-                                        class="lesson-delete"
-                                        data-lesson-index="${lessons.indexOf(lesson)}"
-                                        type="button"
-                                        title="Delete lesson"
-                                        aria-label="Delete lesson">
-                                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                                            <path d="M4 7h16" />
-                                            <path d="M10 11v6M14 11v6" />
-                                            <path d="m6 7 1 13h10l1-13M9 7V4h6v3" />
-                                        </svg>
-                                    </button>
-                                `
-                                : ""
-                            }
-
-                        </div>
-
-                    </article>
-
-                `;
+      return `<section class="lesson-chapter">
+        <header class="lesson-chapter-header">
+          <button class="lesson-chapter-toggle" type="button" data-chapter-index="${chapterIndex}" aria-expanded="${!collapsed}" aria-controls="${contentId}">
+            <span class="lesson-chapter-label">
+              <span class="lesson-chapter-title">${escapeHTML(chapter)}</span>
+              ${filter === "All subjects" ? `<span class="lesson-chapter-subject">${escapeHTML(chapterSubject)}</span>` : ""}
+              <span class="lesson-chapter-count">${chapterLessons.length} ${chapterLessons.length === 1 ? "lesson" : "lessons"}</span>
+            </span>
+            <svg class="lesson-chapter-chevron" aria-hidden="true" viewBox="0 0 20 20" fill="none">
+              <path d="m5.5 7.5 4.5 4.5 4.5-4.5" />
+            </svg>
+          </button>
+          ${chapterControls}
+        </header>
+        <div class="lesson-chapter-content${collapsed ? "" : " is-expanded"}" id="${contentId}" aria-hidden="${collapsed}" ${collapsed ? "inert" : ""}>
+          <div class="lesson-grid lesson-chapter-content-inner">${lessonCards}</div>
+        </div>
+      </section>`;
     })
     .join("");
-
-  /* PLAY BUTTONS */
 
   $$(".play").forEach((button) => {
     button.addEventListener("click", () => {
       const index = Number(button.dataset.video);
-
       const lesson = filtered[index];
-
-      openVideo(lesson[4], lesson[1]);
+      const safeUrl = safeLessonUrl(lesson?.[4]);
+      if (safeUrl) openVideo(safeUrl, lesson[1]);
     });
   });
-
-  /* PORTAL BUTTONS */
-
   $$(".portal-btn").forEach((button) => {
     button.addEventListener("click", () => {
-      window.open(button.dataset.url, "_blank", "noopener,noreferrer");
+      const safeUrl = safeLessonUrl(button.dataset.url);
+      if (safeUrl) window.open(safeUrl, "_blank", "noopener,noreferrer");
     });
   });
-
-  /* COMPLETION */
-
   $$(".lesson-check").forEach((checkbox) => {
     checkbox.addEventListener("change", () => {
       toggleLesson(checkbox.dataset.lessonId, checkbox.checked);
     });
   });
-
-  /* DELETE USER-CREATED LESSONS AND BUILT-IN VIDEOS */
-
+  $$(".lesson-edit").forEach((button) => {
+    button.addEventListener("click", () => {
+      const lesson = lessons[Number(button.dataset.lessonIndex)];
+      if (lesson) openLessonForm({ lesson });
+    });
+  });
   $$(".lesson-delete").forEach((button) => {
     button.addEventListener("click", () => {
       const lessonIndex = Number(button.dataset.lessonIndex);
       const lesson = lessons[lessonIndex];
       if (!lesson) return;
 
-      const isSavedLesson = savedLessons.includes(lesson);
-      const isBuiltInVideo = !isSavedLesson && lesson[2] === "Video";
-      if (!isSavedLesson && !isBuiltInVideo) return;
+      const id = lessonId(lesson);
+      const canArchiveForEveryone = canEditLesson(id);
+      const confirmation = canArchiveForEveryone
+        ? `Archive “${lesson[1]}” from the shared catalog? It will be hidden for everyone, while its lesson ID and completion history are preserved.`
+        : `Hide “${lesson[1]}” from your library? This changes only your account.`;
+      if (!confirm(confirmation)) return;
+      deleteLesson(lesson, canArchiveForEveryone);
+    });
+  });
 
-      if (!confirm(`Delete “${lesson[1]}”?`)) return;
-      deleteLesson(lesson, isSavedLesson);
+  $$(".lesson-chapter-toggle").forEach((button) => {
+    button.addEventListener("click", () => {
+      const chapter = chapterGroups[Number(button.dataset.chapterIndex)];
+      const content = document.getElementById(button.getAttribute("aria-controls"));
+      const isExpanded = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!isExpanded));
+      if (content) {
+        content.classList.toggle("is-expanded", !isExpanded);
+        content.setAttribute("aria-hidden", String(isExpanded));
+        content.inert = isExpanded;
+      }
+      if (chapter?.key) {
+        if (isExpanded) collapsedLessonChapters.add(chapter.key);
+        else collapsedLessonChapters.delete(chapter.key);
+      }
+    });
+  });
+  $$(".chapter-edit").forEach((button) => {
+    button.addEventListener("click", () => {
+      const chapter = chapterGroups[Number(button.dataset.chapterIndex)];
+      if (chapter) openChapterModal({ ...chapter, opener: button });
+    });
+  });
+  $$(".chapter-delete").forEach((button) => {
+    button.addEventListener("click", () => {
+      const chapter = chapterGroups[Number(button.dataset.chapterIndex)];
+      if (chapter) deleteLessonChapter(chapter);
     });
   });
 
@@ -1550,6 +2005,7 @@ async function toggleLesson(id, isCompleted) {
     renderLessons();
     return;
   }
+  const authContext = captureAuthContext();
   if (!id) {
     setBackendNotice(
       "Run the lesson seed SQL before saving lesson progress.",
@@ -1569,18 +2025,20 @@ async function toggleLesson(id, isCompleted) {
     if (isCompleted) {
       const { data, error } = await supabaseClient
         .from("completed_lessons")
-        .insert({ user_id: currentUser.id, lesson_id: id })
+        .insert({ user_id: authContext.userId, lesson_id: id })
         .select("id, lesson_id, completed_at")
         .single();
       if (error && error.code !== "23505") throw error;
+      if (!isCurrentAuthContext(authContext)) return;
       if (data) completionRecords.push(data);
     } else {
       const { error } = await supabaseClient
         .from("completed_lessons")
         .delete()
-        .eq("user_id", currentUser.id)
+        .eq("user_id", authContext.userId)
         .eq("lesson_id", id);
       if (error) throw error;
+      if (!isCurrentAuthContext(authContext)) return;
       completionRecords = completionRecords.filter(
         (record) => record.lesson_id !== id,
       );
@@ -1588,6 +2046,7 @@ async function toggleLesson(id, isCompleted) {
     renderCurrentStreak();
     toast(isCompleted ? "Lesson completed ✓" : "Lesson reopened");
   } catch (error) {
+    if (!isCurrentAuthContext(authContext)) return;
     if (wasCompleted) completed.add(id);
     else completed.delete(id);
     renderLessons();
@@ -1596,8 +2055,9 @@ async function toggleLesson(id, isCompleted) {
   }
 }
 
-async function deleteLesson(lesson, isSavedLesson) {
+async function deleteLesson(lesson, archiveForEveryone) {
   if (!requireSignedIn()) return;
+  const authContext = captureAuthContext();
   const id = lessonId(lesson);
   if (!id) {
     setBackendNotice(
@@ -1608,38 +2068,47 @@ async function deleteLesson(lesson, isSavedLesson) {
   }
 
   try {
-    if (isSavedLesson) {
-      const { error } = await supabaseClient
-        .from("lessons")
-        .delete()
-        .eq("id", id)
-        .eq("owner_user_id", currentUser.id);
+    if (archiveForEveryone) {
+      if (!canEditLesson(id)) {
+        throw new Error("You do not have permission to archive this lesson.");
+      }
+      const { data, error } = await supabaseClient.rpc("archive_lesson", {
+        p_lesson_id: id,
+      });
       if (error) throw error;
-      savedLessons = savedLessons.filter(
-        (savedLesson) => lessonArrayKey(savedLesson) !== lessonArrayKey(lesson),
-      );
-      lessons.splice(0, lessons.length, ...builtInLessons, ...savedLessons);
-      lessonIdsByKey.delete(lessonArrayKey(lesson));
-      completed.delete(id);
-      completionRecords = completionRecords.filter(
-        (record) => record.lesson_id !== id,
-      );
+      if (!isCurrentAuthContext(authContext)) return;
+      if (!data?.ok) throw new Error("The database did not confirm lesson archiving.");
+      const row = lessonRows.find((lessonRow) => lessonRow.id === id);
+      if (row) {
+        archivedLessonKeys.add(
+          catalogIdentityKey(row.subject, row.title, row.video_url),
+        );
+      }
+      lessonRows = lessonRows.filter((row) => row.id !== id);
+      refreshLessonCatalog();
     } else {
       const { error } = await supabaseClient
         .from("user_hidden_lessons")
         .insert({
-          user_id: currentUser.id,
+          user_id: authContext.userId,
           lesson_id: id,
         });
       if (error && error.code !== "23505") throw error;
+      if (!isCurrentAuthContext(authContext)) return;
       hiddenLessonIds.add(id);
     }
     renderLessons();
     renderSubjects();
-    renderCurrentStreak();
-    toast("Lesson removed from your library");
+    if (archiveForEveryone) {
+      toast("Lesson archived; completion history was preserved");
+    } else {
+      renderCurrentStreak();
+      toast("Lesson hidden from your library");
+    }
   } catch (error) {
-    reportBackendError("Deleting lesson", error);
+    if (isCurrentAuthContext(authContext)) {
+      reportBackendError("Deleting lesson", error);
+    }
   }
 }
 
@@ -2188,7 +2657,7 @@ async function sendTutorMessage(message) {
     return;
   }
 
-  const userId = currentUser.id;
+  const authContext = captureAuthContext();
   const requestVersion = ++tutorRequestVersion;
   const conversation = tutorConversation
     .filter((entry) => entry.role === "user" || entry.role === "assistant")
@@ -2210,7 +2679,10 @@ async function sendTutorMessage(message) {
       },
     });
     if (error) throw error;
-    if (requestVersion !== tutorRequestVersion || currentUser?.id !== userId)
+    if (
+      requestVersion !== tutorRequestVersion ||
+      !isCurrentAuthContext(authContext)
+    )
       return;
     if (typeof data?.reply !== "string" || !data.reply.trim()) {
       throw new Error("The AI Tutor returned an empty response.");
@@ -2219,10 +2691,16 @@ async function sendTutorMessage(message) {
     tutorConversation = tutorConversation.slice(-40);
     $("#tutorStatus").textContent = "Ready when you are.";
   } catch (error) {
-    if (requestVersion !== tutorRequestVersion || currentUser?.id !== userId)
+    if (
+      requestVersion !== tutorRequestVersion ||
+      !isCurrentAuthContext(authContext)
+    )
       return;
     const messageText = await tutorErrorMessage(error);
-    if (requestVersion !== tutorRequestVersion || currentUser?.id !== userId)
+    if (
+      requestVersion !== tutorRequestVersion ||
+      !isCurrentAuthContext(authContext)
+    )
       return;
     tutorConversation.push({ role: "error", content: messageText });
     tutorConversation = tutorConversation.slice(-40);
@@ -2235,6 +2713,313 @@ async function sendTutorMessage(message) {
       $("#tutorMessage").focus();
     }
   }
+}
+
+/* ========================================
+   FOCUS MODE TIMER
+======================================== */
+
+function focusTimerDurationMs(mode = focusTimer.mode) {
+  return FOCUS_TIMER_PRESETS[mode].minutes * 60 * 1000;
+}
+
+function clearFocusTimerInterval() {
+  if (focusTimer.intervalId !== null) {
+    window.clearInterval(focusTimer.intervalId);
+    focusTimer.intervalId = null;
+  }
+}
+
+function getFocusTimerRemainingMs() {
+  if (focusTimer.deadline === null) return focusTimer.remainingMs;
+  return Math.max(0, focusTimer.deadline - Date.now());
+}
+
+function hasFocusNotificationPromptBeenAttempted() {
+  try {
+    return focusNotificationPromptAttempted ||
+      localStorage.getItem("studyos_focus_notification_prompted") === "true";
+  } catch {
+    return focusNotificationPromptAttempted;
+  }
+}
+
+function rememberFocusNotificationPromptAttempt() {
+  focusNotificationPromptAttempted = true;
+  try {
+    localStorage.setItem("studyos_focus_notification_prompted", "true");
+  } catch {
+    // Keep the in-memory guard if browser storage is unavailable.
+  }
+}
+
+function updateFocusNotificationHelp() {
+  const button = $("#focusEnableNotifications");
+  const help = $("#focusNotificationHelp");
+  if (!button || !help) return;
+
+  button.hidden = false;
+  button.disabled = false;
+
+  if (!("Notification" in window)) {
+    button.hidden = true;
+    help.textContent = "Desktop notifications are not supported here. In-app completion alerts will still appear.";
+    return;
+  }
+
+  if (Notification.permission === "granted") {
+    button.hidden = true;
+    help.textContent = "Desktop notifications are enabled.";
+    return;
+  }
+
+  if (Notification.permission === "denied") {
+    button.hidden = true;
+    help.textContent = "Browser notifications are blocked. To enable them, open this site's controls beside the address bar, choose Site settings, set Notifications to Allow, then reload StudyOS.";
+    return;
+  }
+
+  if (hasFocusNotificationPromptBeenAttempted()) {
+    button.hidden = true;
+    help.textContent = "No notification permission was granted. To enable alerts later, allow notifications in this site's browser settings, then reload StudyOS.";
+    return;
+  }
+
+  help.textContent = "Desktop notifications are optional. Choose Enable to allow browser alerts.";
+}
+
+async function enableFocusNotifications() {
+  if (!("Notification" in window)) {
+    updateFocusNotificationHelp();
+    return;
+  }
+  if (Notification.permission !== "default") {
+    updateFocusNotificationHelp();
+    return;
+  }
+  if (hasFocusNotificationPromptBeenAttempted()) {
+    updateFocusNotificationHelp();
+    return;
+  }
+
+  rememberFocusNotificationPromptAttempt();
+  const button = $("#focusEnableNotifications");
+  if (button) button.disabled = true;
+
+  try {
+    await Notification.requestPermission();
+    updateFocusNotificationHelp();
+  } catch {
+    if (button) button.hidden = true;
+    const help = $("#focusNotificationHelp");
+    if (help) {
+      help.textContent = "The browser could not request notification permission. Enable notifications for this site in your browser settings, then reload StudyOS.";
+    }
+  }
+}
+
+function unlockFocusAudio() {
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) return;
+
+  try {
+    if (!focusAudioContext) focusAudioContext = new AudioContextConstructor();
+    if (focusAudioContext.state === "suspended") {
+      focusAudioContext.resume().catch(() => {});
+    }
+  } catch {
+    // A blocked or unsupported audio context must not interrupt the timer.
+  }
+}
+
+function playFocusCompletionSound() {
+  const context = focusAudioContext;
+  if (!context || context.state === "closed") return;
+
+  const playNotes = () => {
+    if (context.state !== "running") return;
+
+    const notes = [659.25, 783.99, 987.77];
+    const firstNoteAt = context.currentTime + 0.025;
+    notes.forEach((frequency, index) => {
+      const startsAt = firstNoteAt + index * 0.17;
+      const oscillator = context.createOscillator();
+      const volume = context.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency, startsAt);
+      volume.gain.setValueAtTime(0.0001, startsAt);
+      volume.gain.exponentialRampToValueAtTime(0.11, startsAt + 0.025);
+      volume.gain.exponentialRampToValueAtTime(0.0001, startsAt + 0.15);
+      oscillator.connect(volume);
+      volume.connect(context.destination);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        volume.disconnect();
+      };
+      oscillator.start(startsAt);
+      oscillator.stop(startsAt + 0.16);
+    });
+  };
+
+  try {
+    if (context.state === "running") {
+      playNotes();
+    } else {
+      context.resume().then(playNotes).catch(() => {});
+    }
+  } catch {
+    // Keep the in-app and desktop notifications even if sound playback fails.
+  }
+}
+
+function notifyFocusTimerFinished(message) {
+  toast(message);
+  playFocusCompletionSound();
+
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    new Notification("StudyOS timer finished", { body: message });
+  } catch {
+    // The in-app notification remains available if desktop notifications fail.
+  }
+}
+
+function renderFocusTimer() {
+  const countdown = $("#focusCountdown");
+  const progress = $("#focusProgress");
+  const startPauseButton = $("#focusStartPause");
+  if (!countdown || !progress || !startPauseButton) return;
+
+  const preset = FOCUS_TIMER_PRESETS[focusTimer.mode];
+  const totalMs = focusTimerDurationMs();
+  const remainingMs = getFocusTimerRemainingMs();
+  const remainingSeconds = Math.ceil(remainingMs / 1000);
+  const minutes = Math.floor(remainingSeconds / 60);
+  const seconds = remainingSeconds % 60;
+
+  countdown.textContent = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  progress.value = Math.min(
+    100,
+    Math.max(0, ((totalMs - remainingMs) / totalMs) * 100),
+  );
+  startPauseButton.textContent = focusTimer.deadline === null ? "Start" : "Pause";
+  startPauseButton.setAttribute(
+    "aria-label",
+    `${focusTimer.deadline === null ? "Start" : "Pause"} ${preset.label.toLowerCase()} timer`,
+  );
+
+  const isRunning = focusTimer.deadline !== null;
+  const subject = $("#focusSubject");
+  if (subject) subject.disabled = isRunning;
+  $$("[data-focus-mode]").forEach((button) => {
+    button.disabled = isRunning;
+    const isSelected = button.dataset.focusMode === focusTimer.mode;
+    button.classList.toggle("active", isSelected);
+    button.setAttribute("aria-pressed", String(isSelected));
+  });
+}
+
+function setFocusTimerMode(mode) {
+  if (!FOCUS_TIMER_PRESETS[mode] || focusTimer.deadline !== null) return;
+
+  clearFocusTimerInterval();
+  focusTimer.mode = mode;
+  focusTimer.remainingMs = focusTimerDurationMs(mode);
+  focusTimer.deadline = null;
+  focusTimer.completionHandled = false;
+
+  const status = $("#focusTimerStatus");
+  if (status) status.textContent = `${FOCUS_TIMER_PRESETS[mode].label} timer ready.`;
+  renderFocusTimer();
+}
+
+function completeFocusTimer() {
+  if (focusTimer.completionHandled) return;
+  focusTimer.completionHandled = true;
+
+  const completedMode = focusTimer.mode;
+  clearFocusTimerInterval();
+  focusTimer.deadline = null;
+
+  if (completedMode === "focus") {
+    focusTimer.mode = "shortBreak";
+    focusTimer.remainingMs = focusTimerDurationMs("shortBreak");
+    const message = "Focus session complete! Time for a break.";
+    $("#focusTimerStatus").textContent = message;
+    notifyFocusTimerFinished(message);
+  } else {
+    focusTimer.mode = "focus";
+    focusTimer.remainingMs = focusTimerDurationMs("focus");
+    const message = `${FOCUS_TIMER_PRESETS[completedMode].label} complete! Your next focus session is ready.`;
+    $("#focusTimerStatus").textContent = message;
+    notifyFocusTimerFinished(message);
+  }
+
+  renderFocusTimer();
+}
+
+function updateFocusTimer() {
+  if (focusTimer.deadline === null) return;
+
+  focusTimer.remainingMs = getFocusTimerRemainingMs();
+  if (focusTimer.remainingMs <= 0) {
+    completeFocusTimer();
+    return;
+  }
+
+  renderFocusTimer();
+}
+
+function toggleFocusTimer() {
+  if (focusTimer.deadline !== null) {
+    focusTimer.remainingMs = getFocusTimerRemainingMs();
+    focusTimer.deadline = null;
+    clearFocusTimerInterval();
+    if (focusTimer.remainingMs <= 0) {
+      completeFocusTimer();
+      return;
+    }
+    $("#focusTimerStatus").textContent = `${FOCUS_TIMER_PRESETS[focusTimer.mode].label} timer paused.`;
+    renderFocusTimer();
+    return;
+  }
+
+  if (focusTimer.remainingMs <= 0) {
+    focusTimer.remainingMs = focusTimerDurationMs();
+  }
+  focusTimer.completionHandled = false;
+  unlockFocusAudio();
+  focusTimer.deadline = Date.now() + focusTimer.remainingMs;
+  focusTimer.intervalId = window.setInterval(updateFocusTimer, 1000);
+  $("#focusTimerStatus").textContent = `${FOCUS_TIMER_PRESETS[focusTimer.mode].label} timer started.`;
+  renderFocusTimer();
+}
+
+function resetFocusTimer() {
+  clearFocusTimerInterval();
+  focusTimer.deadline = null;
+  focusTimer.remainingMs = focusTimerDurationMs();
+  focusTimer.completionHandled = false;
+  $("#focusTimerStatus").textContent = `${FOCUS_TIMER_PRESETS[focusTimer.mode].label} timer reset.`;
+  renderFocusTimer();
+}
+
+function initFocusTimer() {
+  renderFocusTimer();
+  if (focusTimer.listenersInitialized) return;
+  focusTimer.listenersInitialized = true;
+
+  $("#focusStartPause").addEventListener("click", toggleFocusTimer);
+  $("#focusReset").addEventListener("click", resetFocusTimer);
+  $("#focusEnableNotifications").addEventListener("click", enableFocusNotifications);
+  updateFocusNotificationHelp();
+  window.addEventListener("focus", updateFocusNotificationHelp);
+  $$("[data-focus-mode]").forEach((button) => {
+    button.addEventListener("click", () => setFocusTimerMode(button.dataset.focusMode));
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) updateFocusTimer();
+  });
 }
 
 /* ========================================
@@ -2262,6 +3047,8 @@ function showPage(pageId) {
     lessons: "Your Lesson Library",
 
     plan: "Your Study Plan",
+
+    focus: "Focus Mode",
 
     progress: "Progress Center",
 
@@ -2411,10 +3198,15 @@ $("#openVideoExternal").addEventListener("click", () => {
   window.open(currentVideoUrl, "_blank", "noopener,noreferrer");
 });
 
-/* FOCUS */
+/* FOCUS MODE */
 
 $("#focusBtn").addEventListener("click", () => {
-  toast("Focus mode activated 🎯");
+  showPage("focus");
+  $("#focusSubject").focus();
+});
+
+$("#focusBackDashboard").addEventListener("click", () => {
+  showPage("dashboard");
 });
 
 /* AUTHENTICATION */
@@ -2484,15 +3276,303 @@ $("#addBtn").addEventListener("click", () => {
 });
 
 /* ADD LESSON */
+function getLessonChapterNames(subject = "") {
+  const names = lessonChapterRows
+    .filter((row) => !subject || row.subject === subject)
+    .map((row) => row.name);
+  lessons.forEach((lesson) => {
+    if ((!subject || lesson[0] === subject) && lessonChapter(lesson) !== "Uncategorized") {
+      names.push(lessonChapter(lesson));
+    }
+  });
+  return Array.from(new Set(names)).sort((left, right) => left.localeCompare(right));
+}
+
+function refreshLessonChapterOptions(subject = $("#lessonForm")?.elements.subject.value || "") {
+  const options = $("#lessonChapterOptions");
+  if (!options) return;
+  options.innerHTML = ["Uncategorized", ...getLessonChapterNames(subject)]
+    .map((chapter) => `<option value="${escapeHTML(chapter)}"></option>`)
+    .join("");
+}
+
+function openLessonForm({ chapter = "", lesson = null } = {}) {
+  const form = $("#lessonForm");
+  form.reset();
+  editingLessonId = lesson ? lessonId(lesson) : null;
+  $("#lessonEditId").value = editingLessonId || "";
+  $("#lessonDialogTitle").textContent = editingLessonId
+    ? "Edit lesson"
+    : "Add a lesson";
+  $("#lessonSubmitButton").textContent = editingLessonId
+    ? "Save changes"
+    : "Save lesson";
+  if (lesson) {
+    const row = lessonRows.find((entry) => entry.id === editingLessonId);
+    if (!row || !canEditLesson(editingLessonId)) {
+      editingLessonId = null;
+      toast("You do not have permission to edit this lesson");
+      return;
+    }
+    form.elements.subject.value = row.subject || "Math";
+    form.elements.title.value = row.title || "";
+    form.elements.chapter.value =
+      normalizeChapterName(row.chapter) || "Uncategorized";
+    form.elements.type.value = row.lesson_type || "Video";
+    form.elements.teacher.value = row.teacher || "";
+    form.elements.duration.value = row.duration ?? "";
+    form.elements.url.value = row.video_url || "";
+  } else {
+    form.elements.chapter.value = chapter;
+  }
+
+  refreshLessonChapterOptions(form.elements.subject.value);
+  openModal("lessonModal");
+}
+
+function canEditLesson(id) {
+  return Boolean(
+    currentUser &&
+      catalogManagementAvailable &&
+      id &&
+      (isCatalogEditor || ownedLessonIds.has(id)),
+  );
+}
+
+function chapterLessonsForManagement(subject, chapter) {
+  const normalizedChapter = normalizeChapterName(chapter);
+  return lessons.filter(
+    (lesson) =>
+      lesson[0] === subject &&
+      lessonChapter(lesson).toLocaleLowerCase() === normalizedChapter.toLocaleLowerCase(),
+  );
+}
+
+function canManageLessonChapter(subject, chapter) {
+  if (!catalogManagementAvailable || !currentUser || !subject || !chapter || chapter === "Uncategorized") return false;
+  if (isCatalogEditor) return true;
+  const key = lessonChapterKey(subject, chapter);
+  const assigned = chapterLessonsForManagement(subject, chapter);
+  if (!ownedChapterKeys.has(key)) return false;
+  return assigned.every((lesson) => {
+    const id = lessonId(lesson);
+    return Boolean(id && ownedLessonIds.has(id));
+  });
+}
+
+function findDuplicateChapter(subject, chapter, except = "") {
+  const target = normalizeChapterName(chapter).toLocaleLowerCase();
+  const excluded = normalizeChapterName(except).toLocaleLowerCase();
+  return getLessonChapterNames(subject).find((existing) => {
+    const normalized = existing.toLocaleLowerCase();
+    return normalized === target && normalized !== excluded;
+  });
+}
+
+function beginAddChapter() {
+  if (!requireSignedIn()) return;
+  if (!catalogManagementAvailable) {
+    toast("Chapter management will be available after the catalog migration is installed.");
+    return;
+  }
+  const selected = $("#subjectFilter").value;
+  openChapterModal({
+    subject: selected === "All subjects" ? "Math" : selected,
+    chapter: "",
+    opener: $("#lessonChapterAdd"),
+  });
+}
+
+function renderChapterLessonChoices(subject, chapter = "") {
+  const container = $("#chapterLessonList");
+  const chapterName = normalizeChapterName(chapter);
+  const eligible = lessonRows.filter((row) =>
+    row.subject === subject && canEditLesson(row.id),
+  );
+  if (!eligible.length) {
+    container.innerHTML = `<p class="chapter-empty-note">No lessons in this subject are available to you yet.</p>`;
+    return;
+  }
+
+  container.innerHTML = eligible.map((row) => {
+    const assigned = normalizeChapterName(row.chapter).toLocaleLowerCase() ===
+      chapterName.toLocaleLowerCase();
+    return `<label class="chapter-lesson-option">
+      <input type="checkbox" name="lessonIds" value="${escapeHTML(row.id)}" ${assigned ? "checked" : ""} />
+      <span><strong>${escapeHTML(row.title)}</strong><small>${escapeHTML(row.lesson_type)}${row.teacher ? ` · ${escapeHTML(row.teacher)}` : ""}</small></span>
+    </label>`;
+  }).join("");
+}
+
+function openChapterModal({ subject, chapter, opener = null }) {
+  if (!requireSignedIn()) return;
+  if (!catalogManagementAvailable) return;
+  const currentName = normalizeChapterName(chapter || "");
+  if (currentName && !canManageLessonChapter(subject, currentName)) {
+    toast("You do not have permission to manage this chapter");
+    return;
+  }
+  chapterModalDraft = { subject, currentName: currentName || null, opener };
+  const form = $("#chapterForm");
+  form.reset();
+  form.elements.subject.value = subject;
+  form.elements.subject.disabled = Boolean(currentName);
+  form.elements.name.value = currentName;
+  $("#chapterDialogTitle").textContent = currentName ? "Edit chapter" : "Add a chapter";
+  $("#chapterFormMessage").textContent = "";
+  $("#chapterSaveButton").textContent = currentName ? "Save changes" : "Create chapter";
+  renderChapterLessonChoices(subject, currentName);
+  openModal("chapterModal");
+}
+
+function closeChapterModal() {
+  closeModal("chapterModal");
+  const opener = chapterModalDraft?.opener;
+  chapterModalDraft = null;
+  if (opener?.isConnected) opener.focus();
+}
+
+async function reloadLessonManagementData(authContext) {
+  const loaded = await loadLessonCatalog(authContext);
+  if (loaded === false || !isCurrentAuthContext(authContext)) return false;
+  if (authContext.userId && !(await loadCatalogAccess(authContext))) return false;
+  renderLessons();
+  renderSubjects();
+  return true;
+}
+
+async function saveChapterForm(event) {
+  event.preventDefault();
+  if (!requireSignedIn() || !chapterModalDraft) return;
+  if (!catalogManagementAvailable) return;
+  const form = event.currentTarget;
+  const subject = chapterModalDraft.subject;
+  const name = normalizeChapterName(form.elements.name.value);
+  const currentName = chapterModalDraft.currentName;
+  const message = $("#chapterFormMessage");
+  if (!name || name.length > 100 || name.toLocaleLowerCase() === "uncategorized") {
+    message.textContent = "Enter a chapter name between 1 and 100 characters. Uncategorized is reserved.";
+    form.elements.name.focus();
+    return;
+  }
+  const duplicate = findDuplicateChapter(subject, name, currentName || "");
+  if (duplicate) {
+    message.textContent = `“${duplicate}” already exists for ${subject}.`;
+    form.elements.name.focus();
+    return;
+  }
+
+  const lessonIds = Array.from(form.querySelectorAll('input[name="lessonIds"]:checked'))
+    .map((input) => input.value);
+  const authContext = captureAuthContext();
+  const saveButton = $("#chapterSaveButton");
+  const previousKey = currentName ? lessonChapterKey(subject, currentName) : null;
+  const nextKey = lessonChapterKey(subject, name);
+  const wasCollapsed = previousKey
+    ? collapsedLessonChapters.has(previousKey)
+    : false;
+  let chapterSaved = false;
+  saveButton.disabled = true;
+  saveButton.textContent = "Saving…";
+  try {
+    const { data, error } = await supabaseClient.rpc("save_lesson_chapter", {
+      p_subject: subject,
+      p_current_name: currentName,
+      p_new_name: name,
+      p_lesson_ids: lessonIds,
+    });
+    if (error) throw error;
+    if (!data?.ok) throw new Error("The database did not confirm the chapter changes.");
+    chapterSaved = true;
+    if (!isCurrentAuthContext(authContext)) return;
+    if (previousKey) {
+      collapsedLessonChapters.delete(previousKey);
+      initializedLessonChapters.delete(previousKey);
+    }
+    if (wasCollapsed) collapsedLessonChapters.add(nextKey);
+    else collapsedLessonChapters.delete(nextKey);
+    initializedLessonChapters.add(nextKey);
+    if (!(await reloadLessonManagementData(authContext))) return;
+    closeChapterModal();
+    toast(currentName ? "Chapter changes saved" : "Chapter created");
+  } catch (error) {
+    if (isCurrentAuthContext(authContext)) {
+      message.textContent = chapterSaved
+        ? `Chapter changes were saved, but the list could not refresh: ${friendlyBackendError(error)}`
+        : `Could not save the chapter: ${friendlyBackendError(error)}`;
+    }
+  } finally {
+    saveButton.disabled = false;
+    saveButton.textContent = currentName ? "Save changes" : "Create chapter";
+  }
+}
+
+async function deleteLessonChapter(chapter) {
+  if (!catalogManagementAvailable) return;
+  if (!canManageLessonChapter(chapter.subject, chapter.chapter)) {
+    toast("You do not have permission to delete this chapter");
+    return;
+  }
+  if (!window.confirm(`Delete “${chapter.chapter}” for ${chapter.subject}? Its lessons will move to Uncategorized and will not be deleted.`)) return;
+  const authContext = captureAuthContext();
+  let chapterDeleted = false;
+  try {
+    const { data, error } = await supabaseClient.rpc("delete_lesson_chapter", {
+      p_subject: chapter.subject,
+      p_name: chapter.chapter,
+    });
+    if (error) throw error;
+    if (!data?.ok) throw new Error("The database did not confirm the chapter deletion.");
+    chapterDeleted = true;
+    if (!isCurrentAuthContext(authContext)) return;
+    collapsedLessonChapters.delete(lessonChapterKey(chapter.subject, chapter.chapter));
+    initializedLessonChapters.delete(lessonChapterKey(chapter.subject, chapter.chapter));
+    if (!(await reloadLessonManagementData(authContext))) return;
+    toast("Chapter deleted; its lessons are now Uncategorized");
+  } catch (error) {
+    if (isCurrentAuthContext(authContext)) {
+      if (chapterDeleted) {
+        setBackendNotice(
+          `Chapter deleted, but the lesson list could not refresh: ${friendlyBackendError(error)}`,
+          "error",
+        );
+      } else {
+        reportBackendError("Deleting chapter", error);
+      }
+    }
+  }
+}
+
 function closeLessonForm() {
   const modal = $("#lessonModal");
   modal.classList.remove("show");
   modal.setAttribute("aria-hidden", "true");
+  editingLessonId = null;
+  $("#lessonEditId").value = "";
   $("#lessonAdd").focus();
 }
 
+$("#lessonChapterAdd").addEventListener("click", beginAddChapter);
+
+$("#chapterClose").addEventListener("click", closeChapterModal);
+$("#chapterCancel").addEventListener("click", closeChapterModal);
+$("#chapterModal").addEventListener("click", (event) => {
+  if (event.target === $("#chapterModal")) closeChapterModal();
+});
+$("#chapterSubject").addEventListener("change", (event) => {
+  if (!chapterModalDraft || chapterModalDraft.currentName) return;
+  chapterModalDraft.subject = event.currentTarget.value;
+  renderChapterLessonChoices(chapterModalDraft.subject);
+});
+$("#chapterForm").addEventListener("submit", saveChapterForm);
+
 $("#lessonAdd").addEventListener("click", () => {
-  if (requireSignedIn()) openModal("lessonModal");
+  if (!requireSignedIn()) return;
+  if (!catalogManagementAvailable) {
+    toast("Lesson management will be available after the catalog migration is installed.");
+    return;
+  }
+  openLessonForm();
 });
 
 $("#lessonClose").addEventListener("click", closeLessonForm);
@@ -2500,58 +3580,106 @@ $("#lessonCancel").addEventListener("click", closeLessonForm);
 $("#lessonModal").addEventListener("click", (event) => {
   if (event.target === $("#lessonModal")) closeLessonForm();
 });
+$("#lessonForm").elements.subject.addEventListener("change", (event) => {
+  refreshLessonChapterOptions(event.currentTarget.value);
+});
 
-$("#lessonForm").addEventListener("submit", async (event) => {
+async function saveLessonForm(event) {
   event.preventDefault();
   if (!requireSignedIn()) return;
+  if (!catalogManagementAvailable) {
+    toast("Lesson management is temporarily unavailable until the secure catalog migration is installed.");
+    return;
+  }
+  const authContext = captureAuthContext();
   const form = event.currentTarget;
   const formData = new FormData(form);
+  const editingId = form.elements.editLessonId.value || null;
   const subject = String(formData.get("subject") || "").trim();
   const title = String(formData.get("title") || "").trim();
+  let chapter = normalizeChapterName(formData.get("chapter"));
   const type = String(formData.get("type") || "Video");
   const teacher = String(formData.get("teacher") || "").trim();
-  const url = String(formData.get("url") || "").trim();
+  const url = safeLessonUrl(String(formData.get("url") || "").trim());
   const durationValue = String(formData.get("duration") || "").trim();
 
   if (!subject || !title) return;
-  if (!url) {
-    form.elements.url.focus();
-    toast(type === "Video" ? "Add a video URL" : "Add a portal URL");
+  if (editingId && !canEditLesson(editingId)) {
+    reportBackendError("Saving lesson", new Error("You do not have permission to edit this lesson."));
     return;
   }
+  if (!url) {
+    form.elements.url.focus();
+    toast("Add a valid HTTP or HTTPS video or portal URL");
+    return;
+  }
+  if (chapter.length > 100) {
+    form.elements.chapter.focus();
+    toast("Chapter names can be up to 100 characters");
+    return;
+  }
+  if (chapter) {
+    if (chapter.toLocaleLowerCase() === "uncategorized") chapter = "";
+    const existingChapter = getLessonChapterNames(subject).find(
+      (name) => name.toLocaleLowerCase() === chapter.toLocaleLowerCase(),
+    );
+    if (existingChapter) chapter = existingChapter;
+  }
 
+  let lessonSaved = false;
   try {
-    const { data, error } = await supabaseClient
-      .from("lessons")
-      .insert({
-        owner_user_id: currentUser.id,
-        subject,
-        chapter: title.match(/^Chapter\s+\d+/)?.[0] || "",
-        title,
-        lesson_type: type,
-        teacher,
-        video_url: url,
-        duration: durationValue ? Number(durationValue) : null,
-      })
-      .select(
-        "id, owner_user_id, subject, chapter, title, lesson_type, teacher, video_url, duration",
-      )
+    const lessonValues = {
+      subject,
+      chapter: chapter || null,
+      title,
+      lesson_type: type,
+      teacher,
+      video_url: url,
+      duration: durationValue ? Number(durationValue) : null,
+    };
+    const query = editingId
+      ? supabaseClient
+          .from("lessons")
+          .update(lessonValues)
+          .eq("id", editingId)
+      : supabaseClient.from("lessons").insert(lessonValues);
+    const { data, error } = await query
+      .select("id, subject, chapter, title, lesson_type, teacher, video_url, duration, created_at")
       .single();
     if (error) throw error;
-    const lesson = lessonArrayFromRow(data);
-    lessonRows.push(data);
-    lessonIdsByKey.set(lessonRowKey(data), data.id);
-    savedLessons.push(lesson);
-    lessons.push(lesson);
+    lessonSaved = true;
+    if (!isCurrentAuthContext(authContext)) return;
+    if (editingId) {
+      lessonRows = lessonRows.map((row) =>
+        row.id === editingId ? { ...row, ...data } : row,
+      );
+    } else {
+      ownedLessonIds.add(data.id);
+      lessonRows.push(data);
+    }
+    const wasEditing = Boolean(editingId);
+    const refreshed = await reloadLessonManagementData(authContext);
+    if (!refreshed) return;
     form.reset();
     closeLessonForm();
-    renderLessons();
-    renderSubjects();
-    toast("Lesson saved");
+    toast(wasEditing ? "Lesson updated" : "Lesson added to the shared library");
   } catch (error) {
-    reportBackendError("Saving lesson", error);
+    if (isCurrentAuthContext(authContext)) {
+      if (lessonSaved) {
+        setBackendNotice(
+          `Lesson changes were saved, but the shared catalog could not refresh: ${friendlyBackendError(error)}`,
+          "error",
+        );
+        form.reset();
+        closeLessonForm();
+      } else {
+        reportBackendError("Saving lesson", error);
+      }
+    }
   }
-});
+}
+
+$("#lessonForm").addEventListener("submit", saveLessonForm);
 
 /* ADD PLAN */
 
@@ -2571,26 +3699,29 @@ $("#taskForm").addEventListener("submit", addTask);
 /* RESET */
 
 $("#resetBtn").addEventListener("click", () => {
+  if (!requireSignedIn()) return;
+  const authContext = captureAuthContext();
   const confirmed = confirm("Reset all completed lessons?");
 
-  if (!confirmed) {
-    return;
-  }
-
-  if (!requireSignedIn()) return;
+  if (!confirmed || !isCurrentAuthContext(authContext)) return;
   supabaseClient
     .from("completed_lessons")
     .delete()
-    .eq("user_id", currentUser.id)
+    .eq("user_id", authContext.userId)
     .then(({ error }) => {
       if (error) throw error;
+      if (!isCurrentAuthContext(authContext)) return;
       completed.clear();
       completionRecords = [];
       renderSubjects();
       renderLessons();
       toast("Progress reset");
     })
-    .catch((error) => reportBackendError("Resetting progress", error));
+    .catch((error) => {
+      if (isCurrentAuthContext(authContext)) {
+        reportBackendError("Resetting progress", error);
+      }
+    });
 });
 
 /* ========================================
@@ -2607,6 +3738,7 @@ function initializeApp() {
   renderCalendar();
   updatePlanStats();
   renderTutorConversation();
+  initFocusTimer();
   initSupabase();
 }
 

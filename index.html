@@ -54,6 +54,8 @@
 
             <button data-page="plan">📅 Study Plan</button>
 
+            <button data-page="focus">⏱ Focus Mode</button>
+
             <button data-page="progress">📈 Progress</button>
 
             <button data-page="database">🗃️ Database</button>
@@ -224,6 +226,143 @@
             </div>
           </section>
 
+          <!-- ================= FOCUS MODE ================= -->
+
+          <section
+            id="focus"
+            class="content-panel"
+            aria-labelledby="focusPageHeading"
+          >
+            <div class="section-head focus-page-heading">
+              <div>
+                <h2 id="focusPageHeading">Focus Mode</h2>
+                <span>Build a steady study rhythm with a Pomodoro timer.</span>
+              </div>
+              <button class="icon-btn" id="focusBackDashboard" type="button">
+                ← Dashboard
+              </button>
+            </div>
+
+            <div class="pomodoro-layout">
+              <section class="pomodoro-card" aria-labelledby="pomodoroHeading">
+                <div class="pomodoro-card-heading">
+                  <div>
+                    <div class="eyebrow">Stay present</div>
+                    <h3 id="pomodoroHeading">Pomodoro timer</h3>
+                  </div>
+                </div>
+
+                <label class="pomodoro-subject" for="focusSubject">
+                  Study subject
+                  <select id="focusSubject">
+                    <option value="Arabic">Arabic</option>
+                    <option value="English">English</option>
+                    <option value="Math">Math</option>
+                    <option value="Physics">Physics</option>
+                    <option value="Chemistry">Chemistry</option>
+                  </select>
+                </label>
+
+                <div
+                  class="pomodoro-modes"
+                  role="group"
+                  aria-label="Timer mode"
+                >
+                  <button
+                    class="pomodoro-mode active"
+                    type="button"
+                    data-focus-mode="focus"
+                    aria-pressed="true"
+                  >
+                    <strong>Focus</strong>
+                    <small>25 minutes</small>
+                  </button>
+                  <button
+                    class="pomodoro-mode"
+                    type="button"
+                    data-focus-mode="shortBreak"
+                    aria-pressed="false"
+                  >
+                    <strong>Short Break</strong>
+                    <small>5 minutes</small>
+                  </button>
+                  <button
+                    class="pomodoro-mode"
+                    type="button"
+                    data-focus-mode="longBreak"
+                    aria-pressed="false"
+                  >
+                    <strong>Long Break</strong>
+                    <small>15 minutes</small>
+                  </button>
+                </div>
+
+                <div class="pomodoro-clock">
+                  <output
+                    id="focusCountdown"
+                    role="timer"
+                    aria-live="off"
+                    aria-label="Time remaining"
+                  >
+                    25:00
+                  </output>
+                  <progress
+                    id="focusProgress"
+                    max="100"
+                    value="0"
+                    aria-label="Timer progress"
+                  ></progress>
+                </div>
+
+                <div class="pomodoro-controls">
+                  <button class="primary" id="focusStartPause" type="button">
+                    Start
+                  </button>
+                  <button class="icon-btn" id="focusReset" type="button">
+                    Reset
+                  </button>
+                </div>
+
+                <p
+                  class="pomodoro-status"
+                  id="focusTimerStatus"
+                  role="status"
+                  aria-live="polite"
+                >
+                  Ready for a focus session.
+                </p>
+
+                <div class="pomodoro-notifications">
+                  <button
+                    class="icon-btn"
+                    id="focusEnableNotifications"
+                    type="button"
+                  >
+                    Enable desktop notifications
+                  </button>
+                  <p
+                    id="focusNotificationHelp"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    Desktop notifications are optional. Choose Enable to allow
+                    browser alerts.
+                  </p>
+                </div>
+              </section>
+
+              <aside class="pomodoro-guide" aria-label="Pomodoro guide">
+                <div class="eyebrow">A simple rhythm</div>
+                <h3>One session at a time.</h3>
+                <p>
+                  Choose a subject, focus for 25 minutes, then take a short or
+                  long break. The timer will stop when each session ends.
+                </p>
+                <p>You can pause or reset whenever you need.</p>
+              </aside>
+            </div>
+          </section>
+
           <!-- ================= LESSONS ================= -->
 
           <section id="lessons" class="content-panel">
@@ -232,6 +371,9 @@
 
               <div class="lesson-heading-actions">
                 <span> Your lessons & teacher portals </span>
+                <button class="icon-btn" id="lessonChapterAdd" type="button">
+                  ＋ Add chapter
+                </button>
                 <button class="primary" id="lessonAdd" type="button">
                   ＋ Add lesson
                 </button>
@@ -554,6 +696,11 @@
                 </button>
               </header>
               <form id="lessonForm" class="lesson-form">
+                <p class="lesson-sharing-note">
+                  Lessons you add are shared publicly with all StudyOS visitors.
+                  Add lesson information only; do not enter personal notes.
+                </p>
+                <input id="lessonEditId" name="editLessonId" type="hidden" />
                 <label
                   >Subject<select name="subject" required>
                     <option value="Math">Math</option>
@@ -571,6 +718,16 @@
                     placeholder="e.g. Chapter 2 — Session 1"
                     required
                 /></label>
+                <label
+                  >Chapter<input
+                    name="chapter"
+                    type="text"
+                    maxlength="100"
+                    list="lessonChapterOptions"
+                    placeholder="Choose a chapter or type a new one"
+                    autocomplete="off"
+                /></label>
+                <datalist id="lessonChapterOptions"></datalist>
                 <label
                   >Type<select name="type">
                     <option>Video</option>
@@ -602,7 +759,58 @@
                 <footer class="lesson-dialog-actions">
                   <button class="icon-btn" id="lessonCancel" type="button">
                     Cancel</button
-                  ><button class="primary" type="submit">Save lesson</button>
+                  ><button class="primary" id="lessonSubmitButton" type="submit">Save lesson</button>
+                </footer>
+              </form>
+            </section>
+          </div>
+
+          <div class="app-modal" id="chapterModal" aria-hidden="true">
+            <section
+              class="app-dialog chapter-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="chapterDialogTitle"
+            >
+              <header class="app-dialog-header">
+                <div>
+                  <div class="eyebrow">Lesson library</div>
+                  <h2 id="chapterDialogTitle">Edit chapter</h2>
+                  <p>Assign lessons in this subject. Unchecked lessons return to Uncategorized.</p>
+                </div>
+                <button
+                  class="video-close app-dialog-close"
+                  id="chapterClose"
+                  type="button"
+                  aria-label="Close chapter editor"
+                >
+                  ×
+                </button>
+              </header>
+              <form id="chapterForm" class="app-form chapter-form">
+                <label class="form-wide">
+                  Subject
+                  <select name="subject" id="chapterSubject" required>
+                    <option>Arabic</option>
+                    <option>English</option>
+                    <option>Math</option>
+                    <option>Physics</option>
+                    <option>Chemistry</option>
+                  </select>
+                </label>
+                <label class="form-wide">
+                  Chapter name
+                  <input name="name" type="text" maxlength="100" required autocomplete="off" />
+                </label>
+                <fieldset class="chapter-assignment form-wide">
+                  <legend>Lessons in this chapter</legend>
+                  <p>Choose lessons from the selected subject. Clearing a lesson moves it to Uncategorized.</p>
+                  <div id="chapterLessonList" class="chapter-lesson-list" aria-label="Lessons available for this chapter"></div>
+                </fieldset>
+                <p id="chapterFormMessage" class="form-message" role="alert" aria-live="polite"></p>
+                <footer class="app-dialog-actions form-wide">
+                  <button class="icon-btn" id="chapterCancel" type="button">Cancel</button>
+                  <button class="primary" id="chapterSaveButton" type="submit">Save changes</button>
                 </footer>
               </form>
             </section>
@@ -853,6 +1061,6 @@
 
     <!-- TOAST -->
 
-    <div class="toast" id="toast">Saved</div>
+    <div class="toast" id="toast" role="status" aria-live="polite">Saved</div>
   </body>
 </html>

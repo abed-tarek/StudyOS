@@ -1,6 +1,20 @@
 -- Generated from the existing built-in lessons in script.js.
--- Safe to rerun: shared lesson duplicates are ignored.
-insert into public.lessons (subject, chapter, title, lesson_type, teacher, video_url)
+-- Run after the catalog migrations. This trusted importer is repeatable,
+-- preserves matching cloud IDs, and does not overwrite existing lesson edits.
+select public.import_builtin_lessons(
+  jsonb_agg(jsonb_build_object(
+    -- Stable source identity from this canonical seed manifest; keep the seed
+    -- values unchanged after import so edited cloud rows retain their IDs.
+    'source_key', encode(digest(lower(btrim(subject)) || chr(31) || lower(btrim(title)) || chr(31) || video_url, 'sha256'), 'hex'),
+    'subject', subject,
+    'chapter', chapter,
+    'title', title,
+    'lesson_type', lesson_type,
+    'teacher', teacher,
+    'video_url', video_url
+  ) order by subject, title, video_url)
+)
+from (
 values
   ('Physics', 'Chapter 1', 'Chapter 1 — Session 1 (Part 1)', 'Video', '', 'https://iframe.mediadelivery.net/embed/159923/778bb29e-a38f-420b-808d-328bbe643997'),
   ('Physics', 'Chapter 1', 'Chapter 1 — Session 1 (Part 2)', 'Video', '', 'https://iframe.mediadelivery.net/embed/159923/fa72c13c-78e8-4939-968a-f006b0599c74'),
@@ -30,4 +44,4 @@ values
   ('Arabic', null, 'Teacher Portal', 'Course Library', 'Mr. Mohamed Salah', 'https://bassthalk.com/userprofile/courses'),
   ('English', null, 'Teacher Portal', 'Course Library', 'Mr. Ahmed Tarek', 'https://ahmed-tarek.net/userprofile/courses/platform'),
   ('Chemistry', null, 'Teacher Portal', 'Course Library', 'Mr. Abd Elwahab', 'https://youchem.up.railway.app/student-dashboard')
-on conflict do nothing;
+) as builtin_lessons(subject, chapter, title, lesson_type, teacher, video_url);
