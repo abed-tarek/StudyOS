@@ -4,17 +4,18 @@
 ======================================== */
 
 :root {
-  --physics: #7d7d7d;
-  --math: #8f8f8f;
-  --chem: #6e6e6e;
-  --english: #9c9c9c;
-  --arabic: #5f5f5f;
+  --physics: #4a90e2;
+  --math: #17a398;
+  --chem: #eda32c;
+  --english: #e0607e;
+  --arabic: #e06b4c;
 
   --accent: #f2f2f2;
   --accent2: #c6c6c6;
   --on-accent: #141414;
 
   --green: #20b486;
+  --lively: linear-gradient(90deg, #20b486, #7ccf5f);
   --orange: #f59e0b;
   --red: #ef6262;
 
@@ -259,7 +260,7 @@ select {
 
   height: 100%;
 
-  background: white;
+  background: var(--lively);
 
   border-radius: 20px;
 }
@@ -605,26 +606,6 @@ select {
   margin-bottom: 15px;
 }
 
-.card:nth-child(1) .subject-icon {
-  color: var(--math);
-}
-
-.card:nth-child(2) .subject-icon {
-  color: var(--physics);
-}
-
-.card:nth-child(3) .subject-icon {
-  color: var(--chem);
-}
-
-.card:nth-child(4) .subject-icon {
-  color: var(--english);
-}
-
-.card:nth-child(5) .subject-icon {
-  color: var(--arabic);
-}
-
 .card h3 {
   font-size: 15px;
 
@@ -658,7 +639,7 @@ select {
 
   height: 100%;
 
-  background: linear-gradient(90deg, var(--accent), var(--accent2));
+  background: var(--lively);
 
   border-radius: 20px;
 
@@ -1297,7 +1278,7 @@ select {
 }
 
 .thumb {
-  --cover: var(--accent);
+  --cover: var(--tone, #8a8a8a);
 
   aspect-ratio: 16 / 9;
 
@@ -1314,26 +1295,6 @@ select {
   position: relative;
 
   overflow: hidden;
-}
-
-.lesson.physics .thumb {
-  --cover: var(--physics);
-}
-
-.lesson.math .thumb {
-  --cover: var(--math);
-}
-
-.lesson.chemistry .thumb {
-  --cover: var(--chem);
-}
-
-.lesson.english .thumb {
-  --cover: var(--english);
-}
-
-.lesson.arabic .thumb {
-  --cover: var(--arabic);
 }
 
 .thumb-image {
@@ -1513,7 +1474,7 @@ select {
 
   height: 20px;
 
-  accent-color: var(--accent);
+  accent-color: var(--green);
 
   cursor: pointer;
 }
@@ -2314,13 +2275,13 @@ select {
 
 .pomodoro-clock progress::-webkit-progress-value {
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--lively);
   transition: width 0.25s linear;
 }
 
 .pomodoro-clock progress::-moz-progress-bar {
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--lively);
 }
 
 .pomodoro-controls {
@@ -2373,21 +2334,103 @@ select {
 }
 
 /* ========================================
-   GRAYSCALE EMOJI ICONS
+   LIVELY COLORS & MOVEMENT
 ======================================== */
 
-.nav button,
-.actions .icon-btn,
-.top h1,
-.subject-icon,
-.subject-tab,
-.thumb-icon,
-.day .task,
-.ai-dashboard-card strong,
-.ai-chat-header strong,
-.ai-chat-empty > span,
-#effectsBtn {
-  filter: grayscale(1);
+.card:nth-child(1),
+.subject-tab[data-subject="Math"],
+.lesson.math {
+  --tone: var(--math);
+}
+
+.card:nth-child(2),
+.subject-tab[data-subject="Physics"],
+.focus-item.physics,
+.lesson.physics {
+  --tone: var(--physics);
+}
+
+.card:nth-child(3),
+.subject-tab[data-subject="Chemistry"],
+.focus-item.chemistry,
+.lesson.chemistry {
+  --tone: var(--chem);
+}
+
+.card:nth-child(4),
+.subject-tab[data-subject="English"],
+.focus-item.english,
+.lesson.english {
+  --tone: var(--english);
+}
+
+.card:nth-child(5),
+.subject-tab[data-subject="Arabic"],
+.lesson.arabic {
+  --tone: var(--arabic);
+}
+
+.card .subject-icon {
+  background: color-mix(in srgb, var(--tone) 20%, var(--surface));
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--tone) 60%, var(--line));
+}
+
+.card .bar span {
+  background: var(--tone);
+}
+
+.focus-item .dot {
+  background: var(--tone, var(--accent));
+}
+
+.lesson .tag {
+  color: color-mix(in srgb, var(--tone, var(--accent2)) 65%, var(--text));
+}
+
+.subject-tab:not(.active):hover {
+  border-color: var(--tone, var(--muted));
+}
+
+.nav-icon,
+.card .subject-icon {
+  transition: transform 0.3s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+.nav button:hover .nav-icon,
+.nav button.active .nav-icon {
+  transform: scale(1.2);
+}
+
+.nav button:hover .nav-icon {
+  transform: scale(1.25) rotate(-8deg);
+}
+
+.card:hover .subject-icon {
+  transform: scale(1.12) rotate(-6deg);
+}
+
+.ai-chat-empty > span {
+  animation: gentle-float 3s ease-in-out infinite;
+}
+
+@keyframes gentle-float {
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-icon,
+  .card .subject-icon {
+    transition: none;
+  }
+
+  .ai-chat-empty > span {
+    animation: none;
+  }
 }
 
 /* ========================================
