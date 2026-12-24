@@ -2895,6 +2895,9 @@ function renderDatabase() {
     Object.values(record).join(" ").toLowerCase().includes(search),
   );
 
+  // Phones show each record as a card, without its empty fields.
+  const emptyCell = " data-empty";
+
   $("#dbTable").innerHTML = filtered.length
     ? filtered
         .map((record) => {
@@ -2908,12 +2911,12 @@ function renderDatabase() {
             <td><b>${escapeHTML(record.subject)}</b></td>
             <td>${escapeHTML(record.topic)}</td>
             <td>${escapeHTML(record.record_type)}</td>
-            <td>${escapeHTML(record.teacher || "—")}</td>
-            <td>${record.duration == null ? "—" : `${escapeHTML(record.duration)} min`}</td>
-            <td>${escapeHTML(score)}</td>
-            <td class="record-content">${escapeHTML(record.content || "—")}</td>
-            <td>${escapeHTML(record.book_page || "—")}</td>
-            <td>${resourceUrl ? `<a href="${escapeHTML(resourceUrl)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : "—"}</td>
+            <td data-label="Teacher"${record.teacher ? "" : emptyCell}>${escapeHTML(record.teacher || "—")}</td>
+            <td data-label="Duration"${record.duration != null ? "" : emptyCell}>${record.duration == null ? "—" : `${escapeHTML(record.duration)} min`}</td>
+            <td data-label="Score"${record.score != null ? "" : emptyCell}>${escapeHTML(score)}</td>
+            <td class="record-content" data-label="Notes"${record.content ? "" : emptyCell}>${escapeHTML(record.content || "—")}</td>
+            <td data-label="Book/Page"${record.book_page ? "" : emptyCell}>${escapeHTML(record.book_page || "—")}</td>
+            <td data-label="Resource"${resourceUrl ? "" : emptyCell}>${resourceUrl ? `<a href="${escapeHTML(resourceUrl)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : "—"}</td>
             <td class="record-actions">
               <button class="icon-btn record-edit" type="button" data-record-id="${record.id}" aria-label="Edit record">Edit</button>
               <button class="icon-btn record-delete" type="button" data-record-id="${record.id}" aria-label="Delete ${escapeHTML(record.record_type)} record: ${escapeHTML(record.topic)}">Delete</button>
@@ -3663,7 +3666,14 @@ function initFocusTimer() {
    NAVIGATION
 ======================================== */
 
+function setMoreMenu(open) {
+  $(".nav").classList.toggle("is-open", open);
+  $("#navMore").setAttribute("aria-expanded", String(open));
+}
+
 function showPage(pageId) {
+  const isNewPage = !$("#" + pageId)?.classList.contains("active");
+
   $$(".content-panel").forEach((panel) => {
     panel.classList.remove("active");
   });
@@ -3674,9 +3684,14 @@ function showPage(pageId) {
     target.classList.add("active");
   }
 
-  $$(".nav button").forEach((button) => {
+  $$(".nav button[data-page]").forEach((button) => {
     button.classList.toggle("active", button.dataset.page === pageId);
   });
+  $("#navMore").classList.toggle(
+    "active",
+    Boolean($("#navExtra .active")),
+  );
+  setMoreMenu(false);
 
   const titles = {
     dashboard: "Good morning, Abed 👋",
@@ -3697,6 +3712,7 @@ function showPage(pageId) {
   };
 
   $("#pageTitle").textContent = titles[pageId] || "StudyOS";
+  if (isNewPage) window.scrollTo({ top: 0, behavior: "instant" });
   updateSnow();
 }
 
@@ -3712,6 +3728,11 @@ function openLessons(subject) {
   $$(".subject-tab").forEach((button) => {
     button.classList.toggle("active", button.dataset.subject === subject);
   });
+  // Phones show the tabs in one scrolling row.
+  $(".subject-tab.active")?.scrollIntoView({
+    block: "nearest",
+    inline: "center",
+  });
 
   renderLessons();
 }
@@ -3722,10 +3743,26 @@ function openLessons(subject) {
 
 /* NAV */
 
-$$(".nav button").forEach((button) => {
+$$(".nav button[data-page]").forEach((button) => {
   button.addEventListener("click", () => {
     showPage(button.dataset.page);
   });
+});
+
+/* MORE MENU (phones) */
+
+$("#navMore").addEventListener("click", () => {
+  setMoreMenu(!$(".nav").classList.contains("is-open"));
+});
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".nav")) setMoreMenu(false);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !$(".nav").classList.contains("is-open")) return;
+  setMoreMenu(false);
+  $("#navMore").focus();
 });
 
 $("#dashboardAiTutor").addEventListener("click", () => {

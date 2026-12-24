@@ -82,7 +82,8 @@ body {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
@@ -97,7 +98,7 @@ select {
 .layout {
   display: grid;
 
-  grid-template-columns: 245px 1fr;
+  grid-template-columns: 245px minmax(0, 1fr);
 
   min-height: 100vh;
 }
@@ -215,6 +216,15 @@ select {
   box-shadow: inset 3px 0 var(--accent);
 }
 
+/* Only phones group the last pages under a More button. */
+.nav-extra {
+  display: contents;
+}
+
+.nav .nav-more {
+  display: none;
+}
+
 /* SIDEBAR BOTTOM */
 
 .side-bottom {
@@ -276,7 +286,7 @@ select {
 
   width: 100%;
 
-  margin: auto;
+  margin: 0 auto;
 }
 
 .top {
@@ -1065,7 +1075,8 @@ select {
 
 .lesson-dialog {
   width: min(620px, 96vw);
-  overflow: hidden;
+  max-height: min(90vh, 900px);
+  overflow: auto;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: var(--surface);
@@ -1635,7 +1646,7 @@ select {
 }
 
 .task {
-  font-size: 9px;
+  font-size: 11px;
 
   background: var(--surface2);
 
@@ -1648,8 +1659,9 @@ select {
 
 .task-entry {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 4px;
 }
 
@@ -1657,7 +1669,9 @@ select {
   display: flex;
   align-items: flex-start;
   gap: 5px;
+  flex: 1 0 100%;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .task-entry .check {
@@ -1689,6 +1703,10 @@ select {
   padding: 24px !important;
   color: var(--muted);
   text-align: center !important;
+}
+
+.table a {
+  color: inherit;
 }
 
 .record-actions {
@@ -2557,6 +2575,13 @@ select {
    RESPONSIVE
 ======================================== */
 
+/* Wide screens fit all five subjects in one row. */
+@media (min-width: 1300px) {
+  .cards {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+
 @media (max-width: 1100px) {
   .cards {
     grid-template-columns: repeat(2, 1fr);
@@ -2571,151 +2596,758 @@ select {
   }
 }
 
-@media (max-width: 800px) {
-  .layout {
-    display: block;
-  }
-
+/* Short laptop windows: keep every page button reachable. */
+@media (max-height: 700px) {
   .sidebar {
-    height: auto;
-
-    position: relative;
-
-    width: 100%;
-
-    padding: 14px;
-  }
-
-  .brand {
-    padding-bottom: 12px;
-  }
-
-  .nav {
-    display: flex;
-
-    overflow-x: auto;
-  }
-
-  .nav button {
-    white-space: nowrap;
-
-    flex-shrink: 0;
+    overflow-y: auto;
   }
 
   .side-bottom {
     display: none;
   }
+}
+
+/* A tapped card should not stay lifted on a touch screen. */
+@media (hover: none) {
+  .card:hover,
+  .lesson:hover,
+  .subject-tab:hover,
+  .icon-btn:hover,
+  .primary:hover,
+  .danger:hover,
+  .nav button:hover {
+    transform: none;
+  }
+}
+
+/* PHONES & SMALL TABLETS (also phones held sideways) */
+
+@media (max-width: 800px), (max-width: 1000px) and (max-height: 500px) {
+  :root {
+    --tab-bar: calc(62px + env(safe-area-inset-bottom));
+    --edge-left: max(15px, env(safe-area-inset-left));
+    --edge-right: max(15px, env(safe-area-inset-right));
+  }
+
+  .layout {
+    display: block;
+  }
+
+  /* The sidebar becomes a tab bar within reach of the thumb. */
+
+  .sidebar {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 50;
+    height: var(--tab-bar);
+    padding: 5px env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    overflow: visible;
+    border-top: 1px solid var(--line);
+    border-right: 0;
+  }
+
+  .brand,
+  .side-bottom {
+    display: none;
+  }
+
+  .nav {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    max-width: 620px;
+    margin: 0 auto;
+  }
+
+  .nav button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 52px;
+    padding: 4px 2px;
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .nav button.active {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .nav button:hover {
+    background: transparent;
+  }
+
+  .nav-icon {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 27px;
+    border-radius: 14px;
+    font-size: 17px;
+  }
+
+  .nav button.active .nav-icon {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    transform: none;
+  }
+
+  .nav .nav-more {
+    display: flex;
+  }
+
+  .nav-extra {
+    position: absolute;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: calc(100% + 10px);
+    display: none;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    width: min(330px, calc(100vw - 20px));
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: 0 16px 45px rgba(0, 0, 0, 0.35);
+  }
+
+  .nav.is-open .nav-extra {
+    display: grid;
+  }
+
+  .nav-extra button {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 8px;
+    background: var(--surface2);
+    font-size: 14px;
+  }
+
+  .nav-extra button.active {
+    background: var(--surface2);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+
+  .nav-extra button.active .nav-icon {
+    background: transparent;
+  }
+
+  /* Header */
 
   .main {
-    padding: 20px 15px;
+    padding: max(16px, env(safe-area-inset-top)) var(--edge-right)
+      calc(var(--tab-bar) + 24px) var(--edge-left);
   }
 
   .top {
-    align-items: flex-start;
-
+    align-items: stretch;
     flex-direction: column;
+    gap: 12px;
+    margin-bottom: 16px;
   }
 
-  .cards,
-  .lesson-grid,
-  .stats,
+  .top .eyebrow,
+  #focusBtn {
+    display: none;
+  }
+
+  .top h1 {
+    margin: 0;
+    font-size: 25px;
+  }
+
+  .actions {
+    align-items: center;
+    gap: 8px;
+  }
+
+  .auth-user {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    text-align: right;
+  }
+
+  /* While signed out, the Sign in button already says it. */
+  .auth-user:has(+ #authButton:not([hidden])) {
+    visibility: hidden;
+  }
+
+  .backend-notice {
+    margin: 0 0 16px;
+    padding: 9px 12px;
+    font-size: 12px;
+  }
+
+  /* The page title above already names the page. */
+  .content-panel:not(#lessons) > .section-head:first-child,
+  #lessons > .section-head h2,
+  .lesson-heading-actions > span {
+    display: none;
+  }
+
+  /* Dashboard */
+
+  .hero {
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+
+  .hero-main {
+    min-height: 0;
+    padding: 22px 20px;
+    border-radius: 20px;
+  }
+
+  .hero-main h2 {
+    margin: 8px 0;
+    font-size: 24px;
+  }
+
+  .hero-main p {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .hero-stat {
+    gap: 12px;
+    margin-top: 18px;
+  }
+
+  .hero-stat > div {
+    flex: 1;
+  }
+
+  .focus {
+    padding: 18px;
+    border-radius: 20px;
+  }
+
+  .up-next-play {
+    width: 42px;
+    height: 42px;
+  }
+
+  .check {
+    width: 24px;
+    height: 24px;
+  }
+
+  .ai-dashboard-card {
+    margin: 14px 0 22px;
+    padding: 16px 18px;
+  }
+
+  .ai-dashboard-card .primary {
+    flex-shrink: 0;
+  }
+
+  .card {
+    padding: 14px;
+  }
+
+  .card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .subject-icon {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 10px;
+  }
+
+  .stats {
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 14px 12px;
+  }
+
+  .stat-card b {
+    font-size: 21px;
+  }
+
   .settings-grid,
   .lesson-form,
-  .app-form {
+  .app-form,
+  .pomodoro-layout {
     grid-template-columns: 1fr;
   }
 
-  .lesson-dialog-actions {
-    grid-column: auto;
+  /* Tables read as cards instead of scrolling sideways. */
+
+  .table-wrap {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
 
-  .app-form .form-wide,
-  .app-form .form-message {
-    grid-column: auto;
+  .table {
+    display: block;
+    min-width: 0;
   }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tbody {
+    display: grid;
+    gap: 8px;
+  }
+
+  .table tr {
+    display: grid;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+
+  .table td {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .table .empty-cell {
+    grid-column: 1 / -1;
+    padding: 8px !important;
+  }
+
+  #todayTable tr {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 3px 10px;
+  }
+
+  #todayTable td:not(.empty-cell):nth-child(1) {
+    grid-row: 1 / 3;
+  }
+
+  #todayTable td:nth-child(2) {
+    grid-area: 1 / 3;
+    color: var(--muted);
+    text-align: right;
+  }
+
+  #todayTable td:nth-child(3) {
+    grid-area: 1 / 2;
+  }
+
+  #todayTable td:nth-child(4) {
+    grid-area: 2 / 2;
+  }
+
+  #todayTable td:nth-child(5) {
+    grid-area: 2 / 3;
+    font-size: 12px;
+  }
+
+  #dbTable tr {
+    gap: 6px;
+  }
+
+  #dbTable td:nth-child(2) {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  #dbTable td:nth-child(3) {
+    color: var(--muted);
+  }
+
+  #dbTable td[data-empty] {
+    display: none;
+  }
+
+  #dbTable td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--muted);
+  }
+
+  #dbTable .record-actions {
+    margin-top: 6px;
+  }
+
+  .record-actions .icon-btn {
+    flex: 1;
+    min-height: 42px;
+    font-size: 13px;
+  }
+
+  /* Lessons */
+
+  #lessons > .section-head {
+    margin-top: 0;
+  }
+
+  .lesson-heading-actions {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .lesson-heading-actions button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .subject-tabs {
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin: 0 calc(-1 * var(--edge-right)) 12px calc(-1 * var(--edge-left));
+    padding: 0 var(--edge-right) 0 var(--edge-left);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .subject-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .subject-tab {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .subject-tab.active {
+    box-shadow: none;
+  }
+
+  .toolbar {
+    margin: 12px 0;
+  }
+
+  .search {
+    min-width: 0;
+  }
+
+  /* The subject tabs do the same job. */
+  #subjectFilter {
+    display: none;
+  }
+
+  .lesson-chapter-label {
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+
+  .lesson-chapter-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .lesson-chapter-actions button,
+  .lesson-edit {
+    width: 42px;
+    min-height: 42px;
+  }
+
+  .lesson-delete {
+    width: 42px;
+    height: 42px;
+    padding: 11px;
+  }
+
+  .lesson-completion {
+    min-height: 42px;
+    margin-top: 4px;
+  }
+
+  .lesson-card-actions {
+    margin-top: 4px;
+  }
+
+  /* Study plan */
+
+  .calendar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .day {
+    min-height: 0;
+    padding: 12px;
+    font-size: 14px;
+  }
+
+  .task {
+    padding: 9px 10px;
+    font-size: 13px;
+  }
+
+  .task-entry,
+  .task-entry label {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .task-entry label {
+    flex: 1;
+    gap: 9px;
+    min-height: 36px;
+  }
+
+  .task-entry .check {
+    width: 22px;
+    height: 22px;
+  }
+
+  .task-delete {
+    min-height: 40px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  /* AI Tutor */
 
   .ai-tutor-controls {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 10px;
+  }
+
+  .ai-tutor-controls .optional-label {
+    display: none;
+  }
+
+  .ai-chat-header {
+    padding: 11px 14px;
   }
 
   .ai-chat-messages {
-    min-height: 300px;
+    min-height: 210px;
     max-height: 55vh;
     padding: 13px;
+  }
+
+  .ai-chat-empty {
+    min-height: 180px;
   }
 
   .ai-message {
     max-width: 94%;
   }
 
-  .calendar {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  .pomodoro-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 500px) {
-  .hero-stat {
-    flex-direction: column;
-
-    gap: 12px;
-  }
-
-  .subject-tabs {
-    overflow-x: auto;
-
+  .ai-starters {
     flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
-  .subject-tab {
-    white-space: nowrap;
+  .ai-starters::-webkit-scrollbar {
+    display: none;
   }
 
-  .lesson-heading-actions {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .lesson-chapter-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 4px;
-    padding: 7px 9px;
-  }
-
-  .lesson-chapter-toggle {
-    width: 100%;
-  }
-
-  .lesson-chapter-actions {
-    flex-wrap: wrap;
-    gap: 6px;
-    padding-left: 2px;
-  }
-
-  .calendar {
-    grid-template-columns: 1fr;
-  }
-
-  .ai-dashboard-card {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .ai-starters > span {
-    width: 100%;
+  .ai-starter {
+    flex-shrink: 0;
+    min-height: 40px;
+    padding: 7px 13px;
+    font-size: 13px;
   }
 
   .ai-compose {
-    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 12px 12px 0;
   }
 
   .ai-compose .primary {
-    justify-self: end;
+    min-width: 0;
+    min-height: 46px;
+  }
+
+  /* Dialogs. Text under 16px makes an iPhone zoom in on every field. */
+
+  .search,
+  .lesson-form input,
+  .lesson-form select,
+  .app-form input,
+  .app-form select,
+  .app-form textarea,
+  .pomodoro-subject select,
+  .ai-tutor-controls input,
+  .ai-tutor-controls select,
+  .ai-compose textarea {
+    font-size: 16px;
+  }
+
+  .app-modal,
+  .lesson-modal {
+    padding: 10px;
+  }
+
+  .app-dialog,
+  .lesson-dialog {
+    width: 100%;
+    max-height: calc(100vh - 20px);
+    max-height: calc(100dvh - 20px);
+    overscroll-behavior: contain;
+  }
+
+  .app-dialog-header,
+  .lesson-dialog-header {
+    padding: 16px 16px 0;
+  }
+
+  .app-form,
+  .lesson-form {
+    padding: 16px 16px 0;
+  }
+
+  /* Save stays in view while the form scrolls. */
+  .app-dialog-actions,
+  .lesson-dialog-actions {
+    position: sticky;
+    bottom: 0;
+    margin: 0 -16px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  .app-dialog-actions button,
+  .lesson-dialog-actions button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .video-close {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+  }
+
+  .video-modal {
+    padding: 0;
+  }
+
+  .video-box {
+    width: 100%;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow: auto;
+    border-radius: 0;
+  }
+
+  .video-frame {
+    max-height: calc(100vh - 66px);
+    max-height: calc(100dvh - 66px);
+  }
+
+  .toast {
+    right: 15px;
+    bottom: calc(var(--tab-bar) + 14px);
+    left: 15px;
+    transform: translateY(200px);
+    text-align: center;
+  }
+}
+
+/* PHONES HELD UPRIGHT */
+
+@media (max-width: 600px) {
+  .calendar {
+    grid-template-columns: 1fr;
+  }
+
+  .lesson-chapter-content.is-expanded .lesson-chapter-content-inner {
+    padding: 8px;
+  }
+
+  .lesson-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  /* A small picture beside the title fits more lessons on the screen. */
+
+  .lesson {
+    display: grid;
+    grid-template-columns: 38% minmax(0, 1fr);
+    align-items: start;
+    border-radius: 14px;
+  }
+
+  .thumb {
+    margin: 10px 0 10px 10px;
+    border-radius: 10px;
+  }
+
+  .thumb b {
+    display: none;
+  }
+
+  .thumb-icon {
+    font-size: 30px;
+  }
+
+  .play {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    background: transparent;
+    color: transparent;
+  }
+
+  /* The whole picture is the button, with a small round mark on it. */
+  .play::after {
+    content: "▶";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.92);
+    color: #1a1a1a;
+    font-size: 13px;
+    transform: translate(-50%, -50%);
+  }
+
+  .play:hover {
+    transform: none;
+    box-shadow: none;
+  }
+
+  .lesson-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 10px 10px 4px 12px;
+  }
+
+  .lesson-body > .tag,
+  .lesson-body > h3,
+  .lesson-body > small {
+    grid-column: 1 / -1;
+  }
+
+  .lesson h3 {
+    margin: 3px 0;
+  }
+
+  .lesson-card-actions {
+    gap: 0;
+  }
+
+  .lesson-edit {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+
+  .ai-dashboard-card .eyebrow {
+    display: none;
   }
 
   .pomodoro-card,
@@ -2739,6 +3371,45 @@ select {
   .pomodoro-controls button {
     flex: 1;
     min-width: 0;
+  }
+}
+
+/* VERY SMALL PHONES */
+
+@media (max-width: 350px) {
+  .auth-user {
+    visibility: hidden;
+  }
+
+  .icon-btn,
+  .primary {
+    font-size: 14px;
+  }
+
+  .nav > button {
+    font-size: 10px;
+  }
+}
+
+/* PHONES HELD SIDEWAYS: a slimmer tab bar */
+
+@media (max-width: 1000px) and (max-height: 500px) {
+  :root {
+    --tab-bar: calc(46px + env(safe-area-inset-bottom));
+  }
+
+  .sidebar {
+    padding-top: 1px;
+  }
+
+  .nav > button {
+    flex-direction: row;
+    gap: 2px;
+    min-height: 44px;
+  }
+
+  .nav > button .nav-icon {
+    width: 32px;
   }
 }
 

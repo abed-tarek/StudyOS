@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
     <title>StudyOS — 3rd Secondary</title>
 
@@ -60,13 +60,24 @@
 
             <button data-page="focus"><span class="nav-icon">⏱️</span> Focus Mode</button>
 
-            <button data-page="progress"><span class="nav-icon">📈</span> Progress</button>
+            <!-- On phones these pages open from the More button. -->
+            <div class="nav-extra" id="navExtra">
+              <button data-page="progress"><span class="nav-icon">📈</span> Progress</button>
 
-            <button data-page="database"><span class="nav-icon">🗃️</span> Database</button>
+              <button data-page="database"><span class="nav-icon">🗃️</span> Database</button>
 
-            <button data-page="ai-tutor"><span class="nav-icon">🌀</span> AI Tutor</button>
+              <button data-page="ai-tutor"><span class="nav-icon">🌀</span> AI Tutor</button>
 
-            <button data-page="settings"><span class="nav-icon">⚙️</span> Settings</button>
+              <button data-page="settings"><span class="nav-icon">⚙️</span> Settings</button>
+            </div>
+
+            <button
+              class="nav-more"
+              id="navMore"
+              type="button"
+              aria-expanded="false"
+              aria-controls="navExtra"
+            ><span class="nav-icon">☰</span> More</button>
           </nav>
 
           <div class="side-bottom">
