@@ -296,6 +296,8 @@ const legacySavedLessons = savedLessons.slice();
 let completed = new Set();
 let completionRecords = [];
 let currentUser = null;
+// "loading" until the signed-in account's lessons and tasks have arrived.
+let studyDataState = "loading";
 let supabaseClient = null;
 let databaseRecords = [];
 let studyTasks = [];
@@ -580,6 +582,7 @@ function setCurrentUser(user) {
   currentUser = user;
   if (nextUserId !== previousUserId) {
     authStateGeneration += 1;
+    studyDataState = "loading";
     ownedLessonIds = new Set();
     lessonOwnershipAvailable = false;
     ownedChapterKeys = new Set();
@@ -683,6 +686,7 @@ async function handleAuthStateChange(authContext = captureAuthContext()) {
   // Clear account-scoped state before awaiting another account's data.
   completed = new Set();
   completionRecords = [];
+  studyDataState = "loading";
   databaseRecords = [];
   studyTasks = [];
   weeklyPlanRows = [];
@@ -781,6 +785,7 @@ async function handleAuthStateChange(authContext = captureAuthContext()) {
       localStorage.removeItem("studyos_lessons");
       legacySavedLessons.splice(0);
     }
+    studyDataState = "ready";
     renderSubjects();
     renderLessons();
     renderDatabase();
@@ -816,6 +821,8 @@ async function handleAuthStateChange(authContext = captureAuthContext()) {
     if (!isCurrentAuthContext(authContext)) return;
     loadedUserId = undefined;
     loadedAuthGeneration = undefined;
+    studyDataState = "failed";
+    renderUpNext();
     throw error;
   }
 }
@@ -2040,6 +2047,7 @@ function updateProgress() {
     ? `${percentage}% of listed lessons completed`
     : "Sign in and load the lesson seed to track progress";
   renderCurrentStreak();
+  renderUpNext();
 }
 
 function renderCurrentStreak() {
@@ -2113,6 +2121,188 @@ function renderToday() {
   $("#remainingTasksValue").textContent = todaysTasks.filter(
     (task) => task.status !== "Completed",
   ).length;
+  renderUpNext();
+}
+
+/* ========================================
+   UP NEXT
+======================================== */
+
+const UP_NEXT_LESSONS = 2;
+const UP_NEXT_TASKS = 3;
+
+// Lessons are not always added in the order they are taught, so sort them by
+// the numbers in their titles. Revision lessons close their chapter.
+function compareLessonTitles(a, b) {
+  const isRevision = (title) => /revision/i.test(title);
+  const plain = (title) => title.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return (
+    isRevision(a) - isRevision(b) ||
+    plain(a).localeCompare(plain(b), "en", { numeric: true })
+  );
+}
+
+function subjectLessonsInOrder(subject) {
+  const rows = lessonRows.filter(
+    (row) =>
+      row.subject === subject &&
+      row.lesson_type !== "Course Library" &&
+      !isLessonHidden(lessonArrayFromRow(row)),
+  );
+  // A chapter's place is set by the first lesson that was added to it.
+  const chapterStart = new Map();
+  rows.forEach((row) => {
+    const chapter = normalizeChapterName(row.chapter);
+    const added = Date.parse(row.created_at) || 0;
+    chapterStart.set(chapter, Math.min(chapterStart.get(chapter) ?? added, added));
+  });
+  return rows.sort((a, b) => {
+    const chapterA = normalizeChapterName(a.chapter);
+    const chapterB = normalizeChapterName(b.chapter);
+    return (
+      chapterStart.get(chapterA) - chapterStart.get(chapterB) ||
+      chapterA.localeCompare(chapterB, "en", { numeric: true }) ||
+      compareLessonTitles(a.title, b.title)
+    );
+  });
+}
+
+// One lesson per subject: the first unfinished one after the lesson completed
+// last, or an earlier one that was skipped. The latest studied subject is first.
+function nextLessons() {
+  const completedAt = new Map(
+    completionRecords.map((record) => [
+      record.lesson_id,
+      Date.parse(record.completed_at) || 0,
+    ]),
+  );
+  return subjects
+    .map(([subject]) => {
+      const rows = subjectLessonsInOrder(subject);
+      let lastIndex = -1;
+      let lastStudied = -1;
+      rows.forEach((row, index) => {
+        if (!completed.has(row.id)) return;
+        const time = completedAt.get(row.id) ?? 0;
+        if (time >= lastStudied) {
+          lastStudied = time;
+          lastIndex = index;
+        }
+      });
+      const isUnfinished = (row) => !completed.has(row.id);
+      const lesson =
+        rows.slice(lastIndex + 1).find(isUnfinished) || rows.find(isUnfinished);
+      return { lesson, lastStudied };
+    })
+    .filter(({ lesson }) => lesson)
+    .sort((a, b) => b.lastStudied - a.lastStudied)
+    .map(({ lesson }) => lesson);
+}
+
+function upNextItem({ subject, title, details, checkbox, play = "" }) {
+  return `
+    <div class="focus-item ${escapeHTML(subject.toLowerCase())}">
+      <i class="dot"></i>
+      <div class="up-next-text">
+        <strong dir="auto">${escapeHTML(title)}</strong>
+        <small>${escapeHTML(details.filter(Boolean).join(" · "))}</small>
+      </div>
+      ${play}
+      ${checkbox}
+    </div>`;
+}
+
+function renderUpNext() {
+  const list = $("#upNextList");
+
+  if (!currentUser) {
+    list.innerHTML = `
+      <p>Sign in to see your next lesson and today's tasks.</p>
+      <button class="icon-btn" id="upNextSignIn" type="button">Sign in</button>`;
+    $("#upNextSignIn").addEventListener("click", () => {
+      setAuthMode("signin");
+      openModal("authModal");
+    });
+    return;
+  }
+  if (studyDataState !== "ready") {
+    list.innerHTML =
+      studyDataState === "failed"
+        ? "<p>Your lessons and tasks could not be loaded. Reload the page to try again.</p>"
+        : "<p>Loading your lessons and tasks…</p>";
+    return;
+  }
+
+  const upcoming = nextLessons().slice(0, UP_NEXT_LESSONS);
+  const lessonItems = upcoming.map((lesson, index) =>
+    upNextItem({
+      subject: lesson.subject,
+      title: lesson.title,
+      details: [
+        lesson.subject,
+        normalizeChapterName(lesson.chapter),
+        lesson.duration ? `${lesson.duration} min` : "",
+      ],
+      play: safeLessonUrl(lesson.video_url)
+        ? `<button class="up-next-play" type="button" data-up-next-index="${index}" title="Play lesson" aria-label="Play ${escapeHTML(lesson.subject)}: ${escapeHTML(lesson.title)}">▶</button>`
+        : "",
+      checkbox: `<input class="check up-next-lesson" type="checkbox" data-lesson-id="${escapeHTML(lesson.id)}" title="Mark lesson completed" aria-label="Mark ${escapeHTML(lesson.subject)}: ${escapeHTML(lesson.title)} completed">`,
+    }),
+  );
+
+  const today = localDateString(new Date());
+  const todaysTasks = studyTasks.filter((task) => task.scheduled_date === today);
+  const openTasks = todaysTasks
+    .filter((task) => task.status !== "Completed")
+    // Tasks without a time come after the timed ones.
+    .sort((a, b) =>
+      (a.scheduled_time || "99").localeCompare(b.scheduled_time || "99"),
+    );
+  const taskItems = openTasks.slice(0, UP_NEXT_TASKS).map((task) =>
+    upNextItem({
+      subject: task.subject,
+      title: task.title,
+      details: [
+        task.subject,
+        (task.scheduled_time || "").slice(0, 5),
+        task.status === "Planned" ? "" : task.status,
+      ],
+      checkbox: `<input class="check up-next-task" type="checkbox" data-task-id="${escapeHTML(task.id)}" title="Mark task completed" aria-label="Mark ${escapeHTML(task.title)} completed">`,
+    }),
+  );
+  const moreTasks = openTasks.length - taskItems.length;
+  const lessonsMessage = subjects.some(
+    ([subject]) => subjectLessonsInOrder(subject).length,
+  )
+    ? "You finished every lesson. Great work!"
+    : "No lessons to track yet.";
+  const tasksMessage = todaysTasks.length
+    ? "All of today's tasks are done."
+    : "No tasks for today.";
+
+  list.innerHTML = `
+    <h4>Next lesson${lessonItems.length > 1 ? "s" : ""}</h4>
+    ${lessonItems.join("") || `<p>${lessonsMessage}</p>`}
+    <h4>Today's tasks</h4>
+    ${taskItems.join("") || `<p>${tasksMessage}</p>`}
+    ${moreTasks > 0 ? `<p>+${moreTasks} more in today's plan below</p>` : ""}`;
+
+  list.querySelectorAll(".up-next-play").forEach((button) => {
+    button.addEventListener("click", () => {
+      const lesson = upcoming[Number(button.dataset.upNextIndex)];
+      openVideo(safeLessonUrl(lesson.video_url), lesson.title);
+    });
+  });
+  list.querySelectorAll(".up-next-lesson").forEach((checkbox) => {
+    checkbox.addEventListener("change", () =>
+      toggleLesson(checkbox.dataset.lessonId, true),
+    );
+  });
+  list.querySelectorAll(".up-next-task").forEach((checkbox) => {
+    checkbox.addEventListener("change", () =>
+      updateTask(checkbox.dataset.taskId, { status: "Completed" }),
+    );
+  });
 }
 
 /* ========================================
@@ -2487,6 +2677,7 @@ async function toggleLesson(id, isCompleted) {
       );
     }
     renderCurrentStreak();
+    renderUpNext();
     toast(isCompleted ? "Lesson completed ✓" : "Lesson reopened");
     if (isCompleted) celebrate();
   } catch (error) {
