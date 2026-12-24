@@ -526,6 +526,83 @@ select {
   margin-top: 4px;
 }
 
+/* UP NEXT */
+
+/* The list can be taller than the hero text, so keep that text centered. */
+.hero-main {
+  display: flex;
+
+  flex-direction: column;
+
+  justify-content: center;
+}
+
+.focus h3 {
+  margin-bottom: 0;
+}
+
+#upNextList .focus-item {
+  padding: 8px 0;
+}
+
+#upNextList h4 {
+  margin: 14px 0 0;
+
+  font-size: 11px;
+
+  color: var(--muted);
+}
+
+#upNextList p {
+  margin: 10px 0;
+
+  font-size: 13px;
+
+  color: var(--muted);
+}
+
+.up-next-text {
+  flex: 1;
+
+  min-width: 0;
+
+  overflow-wrap: anywhere;
+}
+
+.up-next-play {
+  width: 32px;
+
+  height: 32px;
+
+  flex-shrink: 0;
+
+  align-self: center;
+
+  border: 0;
+
+  border-radius: 50%;
+
+  background: color-mix(in srgb, var(--tone, var(--accent)) 22%, var(--surface));
+
+  color: var(--text);
+
+  font-size: 11px;
+
+  cursor: pointer;
+
+  transition: transform 0.2s;
+}
+
+.up-next-play:hover {
+  transform: scale(1.1);
+}
+
+.focus-item .check {
+  flex-shrink: 0;
+
+  align-self: center;
+}
+
 /* ========================================
    SECTIONS
 ======================================== */
@@ -2339,6 +2416,7 @@ select {
 
 .card:nth-child(1),
 .subject-tab[data-subject="Math"],
+.focus-item.math,
 .lesson.math {
   --tone: var(--math);
 }
@@ -2366,6 +2444,7 @@ select {
 
 .card:nth-child(5),
 .subject-tab[data-subject="Arabic"],
+.focus-item.arabic,
 .lesson.arabic {
   --tone: var(--arabic);
 }
