@@ -2565,6 +2565,152 @@ textarea {
   z-index: 9500;
 }
 
+/* ========================================
+   NEW YEAR LOOK (December 1 to January 15)
+======================================== */
+
+.page-snow {
+  position: fixed;
+  inset: 0;
+  /* Over the page, but under the phone tab bar and the dialogs. */
+  z-index: 40;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.new-year-lights,
+.new-year-card {
+  display: none;
+}
+
+:root:is([data-new-year="on"], [data-new-year="still"]) {
+  .new-year-lights {
+    display: block;
+  }
+
+  .new-year-card {
+    display: flex;
+  }
+
+  .main {
+    padding-top: 48px;
+  }
+
+  .sidebar {
+    padding-top: 44px;
+  }
+}
+
+.new-year-lights {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  right: 0;
+  left: 0;
+  z-index: 41;
+  height: 34px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.new-year-lights svg {
+  display: block;
+}
+
+[data-new-year="on"] .new-year-lights g {
+  animation: new-year-twinkle 2.7s ease-in-out infinite;
+}
+
+[data-new-year="on"] .new-year-lights g:nth-of-type(2) {
+  animation-delay: -0.9s;
+}
+
+[data-new-year="on"] .new-year-lights g:nth-of-type(3) {
+  animation-delay: -1.8s;
+}
+
+@keyframes new-year-twinkle {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.new-year-card {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 28px;
+  margin-bottom: 18px;
+  padding: 16px 22px;
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 12% 20%, #f2b84b2e, transparent 38%),
+    radial-gradient(circle at 88% 90%, #4a90e233, transparent 42%),
+    linear-gradient(120deg, #161616, #333333);
+  color: #ffffff;
+}
+
+.new-year-text {
+  flex: 1 1 200px;
+}
+
+.new-year-text strong {
+  display: block;
+  font-size: 20px;
+}
+
+.new-year-text span {
+  display: block;
+  margin-top: 4px;
+  color: #d0d0d0;
+  font-size: 13px;
+}
+
+.new-year-clock {
+  display: flex;
+  gap: 18px;
+}
+
+.new-year-clock[hidden] {
+  display: none;
+}
+
+.new-year-clock > div {
+  min-width: 46px;
+  text-align: center;
+}
+
+.new-year-clock b {
+  display: block;
+  color: #f7c566;
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.new-year-clock span {
+  color: #c4c4c4;
+  font-size: 11px;
+}
+
+.new-year-launch {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid #ffffff40;
+  border-radius: 12px;
+  background: #ffffff1a;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.new-year-launch:hover {
+  background: #ffffff33;
+}
+
+/* The snowflake fades while the New Year look is off. */
+#newYearBtn[aria-pressed="false"] {
+  opacity: 0.5;
+}
+
 .settings-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2750,6 +2896,51 @@ textarea {
     flex-direction: column;
     gap: 12px;
     margin-bottom: 16px;
+  }
+
+  :root:is([data-new-year="on"], [data-new-year="still"]) {
+    .main {
+      padding-top: calc(env(safe-area-inset-top) + 42px);
+    }
+
+    .sidebar {
+      padding-top: 5px;
+    }
+  }
+
+  .new-year-card {
+    gap: 12px;
+    padding: 15px 16px;
+  }
+
+  /* The button sits beside the title, and the clock gets its own row. */
+  .new-year-text {
+    flex: 1;
+  }
+
+  .new-year-clock {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-around;
+  }
+
+  .new-year-launch {
+    padding: 0 12px;
+  }
+
+  /* The buttons row is full on phones, so this one sits beside the title. */
+  .top {
+    position: relative;
+  }
+
+  #newYearBtn {
+    position: absolute;
+    top: -6px;
+    right: 0;
+  }
+
+  .top:has(#newYearBtn:not([hidden])) h1 {
+    padding-right: 54px;
   }
 
   .top .eyebrow,
@@ -3399,6 +3590,10 @@ textarea {
   }
 
   .sidebar {
+    padding-top: 1px;
+  }
+
+  :root:is([data-new-year="on"], [data-new-year="still"]) .sidebar {
     padding-top: 1px;
   }
 
