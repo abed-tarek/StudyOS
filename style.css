@@ -2580,12 +2580,15 @@ textarea {
 }
 
 .new-year-lights,
+.new-year-forest,
+.new-year-side-tree,
 .new-year-card {
   display: none;
 }
 
 :root:is([data-new-year="on"], [data-new-year="still"]) {
-  .new-year-lights {
+  .new-year-lights,
+  .new-year-forest {
     display: block;
   }
 
@@ -2594,7 +2597,10 @@ textarea {
   }
 
   .main {
-    padding-top: 48px;
+    position: relative;
+    min-height: 100vh;
+    padding-top: 52px;
+    padding-bottom: 200px;
   }
 
   .sidebar {
@@ -2608,7 +2614,7 @@ textarea {
   right: 0;
   left: 0;
   z-index: 41;
-  height: 34px;
+  height: 38px;
   overflow: hidden;
   pointer-events: none;
 }
@@ -2617,22 +2623,88 @@ textarea {
   display: block;
 }
 
-[data-new-year="on"] .new-year-lights g {
+[data-new-year="on"] .new-year-bulbs {
   animation: new-year-twinkle 2.7s ease-in-out infinite;
 }
 
-[data-new-year="on"] .new-year-lights g:nth-of-type(2) {
+[data-new-year="on"] .new-year-bulbs:nth-of-type(2) {
   animation-delay: -0.9s;
 }
 
-[data-new-year="on"] .new-year-lights g:nth-of-type(3) {
+[data-new-year="on"] .new-year-bulbs:nth-of-type(3) {
   animation-delay: -1.8s;
+}
+
+[data-new-year="on"] .new-year-ornaments circle:nth-child(odd) {
+  animation: new-year-twinkle 3.4s ease-in-out infinite;
 }
 
 @keyframes new-year-twinkle {
   50% {
     opacity: 0.35;
   }
+}
+
+/* A row of pines closes every page. */
+.new-year-forest {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 170px;
+  overflow: hidden;
+  border-radius: 24px 24px 0 0;
+  pointer-events: none;
+}
+
+.new-year-forest svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.new-year-hill {
+  fill: #2c3238;
+}
+
+.new-year-hill.is-near {
+  fill: #3a4249;
+}
+
+[data-theme="light"] .new-year-hill {
+  fill: #e3eaf0;
+}
+
+[data-theme="light"] .new-year-hill.is-near {
+  fill: #d3dee7;
+}
+
+/* The tree stands on the Year Progress box when the window has room. */
+.new-year-side-tree {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 150px;
+  pointer-events: none;
+}
+
+@media (min-height: 800px) {
+  :root:is([data-new-year="on"], [data-new-year="still"]) .new-year-side-tree {
+    display: block;
+  }
+}
+
+.new-year-side-tree svg,
+.new-year-card-tree svg {
+  display: block;
+  height: 100%;
+  margin: 0 auto;
+}
+
+.new-year-card-tree {
+  height: 76px;
+  margin: -8px -12px -8px 0;
 }
 
 .new-year-card {
@@ -2900,7 +2972,8 @@ textarea {
 
   :root:is([data-new-year="on"], [data-new-year="still"]) {
     .main {
-      padding-top: calc(env(safe-area-inset-top) + 42px);
+      padding-top: calc(env(safe-area-inset-top) + 46px);
+      padding-bottom: calc(var(--tab-bar) + 140px);
     }
 
     .sidebar {
@@ -2911,6 +2984,20 @@ textarea {
   .new-year-card {
     gap: 12px;
     padding: 15px 16px;
+  }
+
+  .new-year-forest {
+    bottom: var(--tab-bar);
+    height: 120px;
+  }
+
+  .new-year-card-tree {
+    height: 62px;
+    margin: -6px -4px -6px -6px;
+  }
+
+  .new-year-text strong {
+    font-size: 17px;
   }
 
   /* The button sits beside the title, and the clock gets its own row. */
@@ -3583,6 +3670,12 @@ textarea {
 }
 
 /* PHONES HELD SIDEWAYS: a slimmer tab bar */
+
+@media (max-width: 359px) {
+  .new-year-card-tree {
+    display: none;
+  }
+}
 
 @media (max-width: 1000px) and (max-height: 500px) {
   :root {
