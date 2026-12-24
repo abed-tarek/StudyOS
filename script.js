@@ -1555,6 +1555,7 @@ function toggleTheme() {
 
   updateThemeButton();
   updateSnow();
+  updateNewYear();
 
   toast(next === "dark" ? "Dark mode enabled 🌙" : "Light mode enabled ☀️");
 }
@@ -1881,6 +1882,515 @@ function toggleEffects() {
   updateEffectsButton();
   updateSnow();
   celebrate();
+}
+
+/* ========================================
+   NEW YEAR LOOK (page snow, trees, lights, countdown & fireworks)
+======================================== */
+
+const NEW_YEAR_COLORS = ["#ef6262", "#f2b84b", "#5bb98c", "#4a90e2", "#b57be0"];
+let pageSnow = null;
+let newYearTimer = 0;
+// The year the countdown was heading for, to notice midnight passing.
+let countdownYear = 0;
+
+/** Shows every year from December 1 to January 15. */
+function isNewYearSeason(date = new Date()) {
+  return (
+    date.getMonth() === 11 || (date.getMonth() === 0 && date.getDate() <= 15)
+  );
+}
+
+function newYearEnabled() {
+  return isNewYearSeason() && localStorage.getItem("studyos_new_year") !== "off";
+}
+
+function newYearMotionEnabled() {
+  // Respect the device's "reduce motion" setting until the user chooses.
+  return (
+    localStorage.getItem("studyos_new_year") === "on" ||
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** Draws one white or gray flake that the page snow can stamp many times. */
+function createFlakeImage(color, isCrystal) {
+  const size = 48;
+  const image = document.createElement("canvas");
+  image.width = image.height = size;
+  const context = image.getContext("2d");
+  context.translate(size / 2, size / 2);
+  context.fillStyle = context.strokeStyle = color;
+
+  if (!isCrystal) {
+    context.arc(0, 0, size / 2 - 1, 0, Math.PI * 2);
+    context.fill();
+    return image;
+  }
+
+  context.lineWidth = 3;
+  context.lineCap = "round";
+  for (let arm = 0; arm < 6; arm++) {
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(0, -21);
+    context.moveTo(-6, -18);
+    context.lineTo(0, -12);
+    context.lineTo(6, -18);
+    context.stroke();
+    context.rotate(Math.PI / 3);
+  }
+  return image;
+}
+
+/** Endless light snow over the whole window. The pointer brushes it aside. */
+function createPageSnow() {
+  const canvas = document.createElement("canvas");
+  canvas.className = "page-snow";
+  canvas.setAttribute("aria-hidden", "true");
+  document.body.append(canvas);
+
+  const context = canvas.getContext("2d");
+  const videoModal = $("#videoModal");
+  const pointer = { x: -999, y: -999 };
+  let width = 0;
+  let height = 0;
+  let flakes = [];
+  let images = {};
+  let previousTime = performance.now();
+  let frame = 0;
+
+  function recolor() {
+    // White snow is invisible on the light theme.
+    const color =
+      document.documentElement.dataset.theme === "light" ? "#8d9fae" : "#ffffff";
+    images = {
+      dot: createFlakeImage(color, false),
+      crystal: createFlakeImage(color, true),
+    };
+  }
+
+  function newFlake() {
+    const isCrystal = Math.random() < 0.18;
+    const radius = isCrystal
+      ? 5 + Math.random() * 4
+      : 1 + Math.random() * 2;
+    return {
+      x: Math.random() * width,
+      y: Math.random() * height,
+      radius,
+      image: isCrystal ? "crystal" : "dot",
+      alpha: isCrystal ? 0.5 : 0.35 + Math.random() * 0.35,
+      speed: 22 + Math.random() * 20 + (isCrystal ? 10 : radius * 9),
+      push: 0,
+      sway: Math.random() * Math.PI * 2,
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 1.2,
+    };
+  }
+
+  function measure() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+    const wanted = Math.round(
+      Math.min(110, Math.max(28, (width * height) / 13000)),
+    );
+    flakes = flakes.slice(0, wanted);
+    while (flakes.length < wanted) flakes.push(newFlake());
+  }
+
+  function movePointer(event) {
+    pointer.x = event.clientX;
+    pointer.y = event.clientY;
+  }
+
+  function tick(time) {
+    frame = requestAnimationFrame(tick);
+    const seconds = Math.min(0.05, Math.max(0, time - previousTime) / 1000);
+    previousTime = time;
+    // A lesson is covering the page: leave the device's power to the video.
+    if (videoModal.classList.contains("show")) return;
+
+    const wind = Math.sin(time / 7000) * 14;
+    context.clearRect(0, 0, width, height);
+    flakes.forEach((flake) => {
+      const distance = flake.x - pointer.x;
+      if (Math.hypot(distance, flake.y - pointer.y) < 80) {
+        flake.push = distance < 0 ? -110 : 110;
+      }
+      flake.push *= 1 - 2 * seconds;
+      flake.sway += seconds * 1.3;
+      flake.angle += flake.spin * seconds;
+      flake.x += (wind + Math.sin(flake.sway) * 14 + flake.push) * seconds;
+      flake.y += flake.speed * seconds;
+
+      if (flake.y > height + 12) {
+        flake.y = -12;
+        flake.x = Math.random() * width;
+      }
+      if (flake.x > width + 12) flake.x = -12;
+      else if (flake.x < -12) flake.x = width + 12;
+
+      context.save();
+      context.globalAlpha = flake.alpha;
+      context.translate(flake.x, flake.y);
+      context.rotate(flake.angle);
+      context.drawImage(
+        images[flake.image],
+        -flake.radius,
+        -flake.radius,
+        flake.radius * 2,
+        flake.radius * 2,
+      );
+      context.restore();
+    });
+  }
+
+  recolor();
+  measure();
+  window.addEventListener("resize", measure);
+  window.addEventListener("pointermove", movePointer, { passive: true });
+  frame = requestAnimationFrame(tick);
+
+  return {
+    recolor,
+    remove() {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("pointermove", movePointer);
+      canvas.remove();
+    },
+  };
+}
+
+/** Draws a pine tree standing on (x, ground), as SVG markup. */
+function pineTree(x, ground, height, { color, decorated = false }) {
+  const trunk = height * 0.1;
+  const tiers = 4;
+  const crown = height - trunk;
+  let branches = "";
+  let shade = "";
+  let snow = "";
+  let ornaments = "";
+
+  // From the lowest tier up, so that each one overlaps the tier below.
+  for (let tier = tiers - 1; tier >= 0; tier--) {
+    const top = ground - height + (crown * tier * 0.72) / tiers;
+    const bottom = ground - height + (crown * (tier + 1.15)) / (tiers + 0.15);
+    const half = height * (0.13 + tier * 0.075);
+    const dip = height * 0.035;
+    const scallops = 4;
+    const step = (half * 2) / scallops;
+
+    let edge = "";
+    for (let i = 0; i < scallops; i++) {
+      const right = x + half - step * i;
+      edge += ` Q${right - step / 2} ${bottom + dip} ${right - step} ${bottom}`;
+    }
+    branches += `<path d="M${x} ${top} L${x + half} ${bottom}${edge} Z"/>`;
+    shade += `<path d="M${x} ${top} L${x + half} ${bottom} Q${x + half * 0.5} ${bottom + dip * 1.6} ${x + half * 0.15} ${bottom} Z"/>`;
+    snow += `<path d="M${x} ${top} L${x - half} ${bottom} Q${x - half * 0.72} ${bottom - dip * 0.4} ${x - half * 0.5} ${bottom - dip * 2.6} Q${x - half * 0.3} ${bottom - dip * 2.4} ${x} ${top + dip * 2} Z"/>`;
+
+    if (decorated) {
+      const balls = tier + 2;
+      for (let i = 0; i < balls; i++) {
+        const spread = (i / (balls - 1) - 0.5) * 1.5;
+        const ball = NEW_YEAR_COLORS[(i * 2 + tier) % NEW_YEAR_COLORS.length];
+        ornaments += `<circle cx="${x + half * spread}" cy="${bottom - dip * (1 - Math.abs(spread))}" r="${height * 0.024}" fill="${ball}"/>`;
+      }
+    }
+  }
+
+  let star = "";
+  if (decorated) {
+    const points = Array.from({ length: 10 }, (_, i) => {
+      const angle = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      const reach = height * (i % 2 ? 0.028 : 0.066);
+      return `${x + Math.cos(angle) * reach},${ground - height + Math.sin(angle) * reach}`;
+    });
+    star =
+      `<circle cx="${x}" cy="${ground - height}" r="${height * 0.11}" fill="#f7c566" opacity=".22"/>` +
+      `<polygon points="${points.join(" ")}" fill="#f7c566"/>`;
+  }
+
+  return (
+    `<rect x="${x - height * 0.035}" y="${ground - trunk * 1.6}" width="${height * 0.07}" height="${trunk * 1.6}" fill="#7a5236"/>` +
+    `<g fill="${color}">${branches}</g>` +
+    `<g fill="#000" opacity=".16">${shade}</g>` +
+    `<g fill="#fff" opacity=".5">${snow}</g>` +
+    `<g class="new-year-ornaments">${ornaments}</g>${star}`
+  );
+}
+
+/** Hangs an evergreen branch with colored bulbs across the top of the page. */
+function newYearGarland() {
+  const swag = 110;
+  const pageWidth = 3960;
+  const top = 7;
+  const sag = (t) => top + 40 * t * (1 - t);
+  const needles = ["", "", ""];
+  let holly = "";
+  // Three groups, so neighbouring bulbs twinkle at different times.
+  const groups = ["", "", ""];
+  let bulb = 0;
+
+  for (let x = 0; x < pageWidth; x += swag) {
+    for (let i = 0; i < 44; i++) {
+      const t = i / 44;
+      const side = i % 2 ? 1 : -1;
+      const length = 5 + ((i * 7) % 5);
+      needles[i % 3] +=
+        `M${(x + swag * t).toFixed(1)} ${sag(t).toFixed(1)}l${length} ${side * (4 + (i % 3))}`;
+    }
+    [0.2, 0.5, 0.8].forEach((t) => {
+      const color = NEW_YEAR_COLORS[bulb % NEW_YEAR_COLORS.length];
+      const left = x + swag * t;
+      const y = sag(t) + 9;
+      groups[bulb % 3] +=
+        `<circle cx="${left}" cy="${y}" r="10" fill="${color}" opacity=".22"/>` +
+        `<ellipse cx="${left}" cy="${y}" rx="4" ry="5.5" fill="${color}"/>`;
+      bulb += 1;
+    });
+    // Holly leaves and berries where two swags meet.
+    const leaf = "M0 0Q3 -7 8 -4Q12 -8 15 -3Q19 -3 21 1Q17 3 15 6Q11 4 8 7Q4 5 0 0Z";
+    holly +=
+      `<g transform="translate(${x} ${top + 2})">` +
+      `<path d="${leaf}" fill="#2f8f57" transform="rotate(28)"/>` +
+      `<path d="${leaf}" fill="#3ba568" transform="scale(-1 1) rotate(28)"/>` +
+      '<circle cx="-3" cy="2" r="3" fill="#e0483e"/><circle cx="3" cy="2" r="3" fill="#ef6262"/><circle cy="6" r="3" fill="#d13b32"/></g>';
+  }
+
+  const greens = ["#2f7d4f", "#3f9a63", "#276b43"];
+  return (
+    `<svg width="${pageWidth}" height="38">` +
+    needles
+      .map(
+        (path, i) =>
+          `<path d="${path}" stroke="${greens[i]}" stroke-width="2" stroke-linecap="round" fill="none"/>`,
+      )
+      .join("") +
+    groups.map((bulbs) => `<g class="new-year-bulbs">${bulbs}</g>`).join("") +
+    `${holly}</svg>`
+  );
+}
+
+/** A row of pines on a snowy hill, for the bottom of every page. */
+function newYearForest() {
+  const greens = ["#2f7d4f", "#276b43", "#38895a"];
+  const back = Array.from({ length: 30 }, (_, i) =>
+    pineTree(20 + i * 54, 142 + ((i * 5) % 9), 62 + ((i * 37) % 34), {
+      color: greens[i % 3],
+    }),
+  ).join("");
+  const front = [130, 370, 620, 800, 980, 1230, 1470]
+    .map((x, i) =>
+      pineTree(x, 162, i % 2 ? 132 : 104, {
+        color: greens[(i + 1) % 3],
+        decorated: i % 2 === 1,
+      }),
+    )
+    .join("");
+  return (
+    '<svg viewBox="0 0 1600 180" preserveAspectRatio="xMidYMax slice">' +
+    `<g opacity=".45">${back}</g>` +
+    '<path class="new-year-hill" d="M0 150Q200 132 420 148T820 146T1220 148T1600 142V180H0Z"/>' +
+    `${front}` +
+    '<path class="new-year-hill is-near" d="M0 164Q260 150 520 163T1060 161T1600 158V180H0Z"/></svg>'
+  );
+}
+
+/** Puts up the garland and the trees, once. */
+function renderNewYearDecorations() {
+  const lights = $("#newYearLights");
+  if (lights.childElementCount) return;
+
+  const tree =
+    '<svg viewBox="0 0 120 160">' +
+    `${pineTree(60, 156, 138, { color: "#2f7d4f", decorated: true })}</svg>`;
+  lights.innerHTML = newYearGarland();
+  $(".new-year-card-tree").innerHTML = tree;
+  $(".new-year-side-tree").innerHTML = tree;
+  $(".new-year-forest").innerHTML = newYearForest();
+}
+
+function updateCountdown() {
+  // The season can end while the page stays open.
+  if (!isNewYearSeason()) {
+    updateNewYear();
+    return;
+  }
+
+  const now = new Date();
+  const isCountingDown = now.getMonth() === 11;
+  const year = now.getFullYear() + (isCountingDown ? 1 : 0);
+
+  if (isCountingDown) {
+    const left = Math.max(
+      0,
+      Math.ceil((new Date(year, 0, 1).getTime() - now.getTime()) / 1000),
+    );
+    const twoDigits = (value) => String(Math.floor(value)).padStart(2, "0");
+    $("#newYearDays").textContent = Math.floor(left / 86400);
+    $("#newYearHours").textContent = twoDigits((left / 3600) % 24);
+    $("#newYearMinutes").textContent = twoDigits((left / 60) % 60);
+    $("#newYearSeconds").textContent = twoDigits(left % 60);
+  }
+
+  const title = isCountingDown
+    ? `${year} is almost here`
+    : `Happy New Year ${year}! 🎉`;
+  if ($("#newYearTitle").textContent !== title) {
+    $("#newYearTitle").textContent = title;
+    $("#newYearNote").textContent = isCountingDown
+      ? "Finish the year with one more lesson."
+      : "New year, fresh start. Pick your first lesson.";
+    $("#newYearClock").hidden = !isCountingDown;
+  }
+
+  // Midnight just passed while the page was open.
+  if (countdownYear === year && !isCountingDown && newYearMotionEnabled()) {
+    launchFireworks();
+  }
+  countdownYear = isCountingDown ? year : 0;
+}
+
+function updateNewYear() {
+  const inSeason = isNewYearSeason();
+  const enabled = newYearEnabled();
+  const hasMotion = enabled && newYearMotionEnabled();
+
+  document.documentElement.dataset.newYear = !enabled
+    ? "off"
+    : hasMotion
+      ? "on"
+      : "still";
+
+  $("#newYearBtn").hidden = !inSeason;
+  $("#newYearBtn").setAttribute("aria-pressed", String(enabled));
+  $("#newYearBtn").title = enabled
+    ? "Turn off the New Year look"
+    : "Turn on the New Year look";
+  $("#newYearSettingsBtn").hidden = !inSeason;
+  $("#newYearSettingsBtn").textContent =
+    `🎆 New Year look: ${enabled ? "On" : "Off"}`;
+
+  if (hasMotion && !pageSnow) pageSnow = createPageSnow();
+  else if (hasMotion) pageSnow.recolor();
+  else {
+    pageSnow?.remove();
+    pageSnow = null;
+  }
+
+  window.clearInterval(newYearTimer);
+  countdownYear = 0;
+  if (!enabled) return;
+  renderNewYearDecorations();
+  updateCountdown();
+  newYearTimer = window.setInterval(updateCountdown, 1000);
+}
+
+function toggleNewYear() {
+  const turnOn = !newYearEnabled();
+  localStorage.setItem("studyos_new_year", turnOn ? "on" : "off");
+  updateNewYear();
+  if (turnOn) launchFireworks();
+  else $(".celebration-canvas")?.remove();
+  toast(turnOn ? "New Year look is on 🎆" : "New Year look is off");
+}
+
+function launchFireworks() {
+  $(".celebration-canvas")?.remove();
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "celebration-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  document.body.append(canvas);
+  const width = (canvas.width = window.innerWidth);
+  const height = (canvas.height = window.innerHeight);
+  const context = canvas.getContext("2d");
+  const reach = Math.min(width, height);
+
+  const rockets = Array.from({ length: 8 }, (_, i) => ({
+    start: i * 0.38,
+    // Spread the bursts over the window instead of leaving it to chance.
+    x: width * (0.14 + (((i * 3) % 8) / 7) * 0.72),
+    top: height * (0.14 + Math.random() * 0.28),
+    color: NEW_YEAR_COLORS[i % NEW_YEAR_COLORS.length],
+    sparks: null,
+  }));
+
+  const climb = 0.7;
+  const burn = 1.5;
+  const duration = rockets.at(-1).start + climb + burn;
+  const startTime = performance.now();
+  let previousTime = startTime;
+
+  function burst(rocket) {
+    return Array.from({ length: 54 }, (_, i) => {
+      const angle = (i / 54) * Math.PI * 2;
+      const speed = reach * (i % 3 ? 0.42 : 0.24) * (0.85 + Math.random() * 0.3);
+      return {
+        x: rocket.x,
+        y: rocket.top,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        color: i % 3 ? rocket.color : "#f2b84b",
+      };
+    });
+  }
+
+  function tick(time) {
+    if (!canvas.isConnected) return;
+    const now = (time - startTime) / 1000;
+    const seconds = Math.min(0.05, Math.max(0, time - previousTime) / 1000);
+    previousTime = time;
+    if (now > duration) {
+      canvas.remove();
+      return;
+    }
+
+    context.clearRect(0, 0, width, height);
+    context.lineCap = "round";
+    rockets.forEach((rocket) => {
+      const age = now - rocket.start;
+      if (age < 0 || age > climb + burn) return;
+
+      if (age < climb) {
+        const rise = 1 - (1 - age / climb) ** 2;
+        const y = height + (rocket.top - height) * rise;
+        context.globalAlpha = 0.9;
+        context.strokeStyle = rocket.color;
+        context.lineWidth = 3;
+        context.beginPath();
+        context.moveTo(rocket.x, y);
+        context.lineTo(rocket.x, y + 26 * (1 - rise) + 4);
+        context.stroke();
+        return;
+      }
+
+      rocket.sparks ??= burst(rocket);
+      context.globalAlpha = Math.min(1, (climb + burn - age) * 1.4);
+      context.lineWidth = 2.6;
+      rocket.sparks.forEach((spark) => {
+        spark.vx *= 1 - 1.7 * seconds;
+        spark.vy = spark.vy * (1 - 1.7 * seconds) + reach * 0.16 * seconds;
+        spark.x += spark.vx * seconds;
+        spark.y += spark.vy * seconds;
+        context.strokeStyle = spark.color;
+        context.beginPath();
+        context.moveTo(spark.x, spark.y);
+        context.lineTo(spark.x - spark.vx * 0.07, spark.y - spark.vy * 0.07);
+        context.stroke();
+      });
+    });
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
 }
 
 /* ========================================
@@ -3827,6 +4337,9 @@ $("#themeBtn").addEventListener("click", toggleTheme);
 
 $("#settingsThemeBtn").addEventListener("click", toggleTheme);
 $("#effectsBtn").addEventListener("click", toggleEffects);
+$("#newYearBtn").addEventListener("click", toggleNewYear);
+$("#newYearSettingsBtn").addEventListener("click", toggleNewYear);
+$("#fireworksBtn").addEventListener("click", launchFireworks);
 $("#tutorMessage").addEventListener("input", () => {
   snowScenes.get("chat")?.shake();
 });
@@ -4410,6 +4923,7 @@ $("#resetBtn").addEventListener("click", () => {
 function initializeApp() {
   loadTheme();
   updateEffectsButton();
+  updateNewYear();
   setAuthMode("signin");
   renderSubjects();
   renderToday();

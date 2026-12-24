@@ -38,6 +38,9 @@
   </head>
 
   <body>
+    <!-- Filled in by script.js during the New Year season. -->
+    <div class="new-year-lights" id="newYearLights" aria-hidden="true"></div>
+
     <div class="app">
       <div class="layout">
         <!-- SIDEBAR -->
@@ -81,6 +84,8 @@
           </nav>
 
           <div class="side-bottom">
+            <div class="new-year-side-tree" aria-hidden="true"></div>
+
             <b>Year Progress</b>
 
             <p>You're building momentum. Keep today's streak alive.</p>
@@ -106,6 +111,16 @@
             <div class="actions">
               <button class="icon-btn" id="themeBtn">☀️</button>
 
+              <button
+                class="icon-btn"
+                id="newYearBtn"
+                type="button"
+                aria-label="New Year look"
+                hidden
+              >
+                ❄️
+              </button>
+
               <button class="icon-btn" id="focusBtn">🎯 Focus</button>
 
               <button class="primary" id="addBtn">＋ Add Task</button>
@@ -129,6 +144,26 @@
           <!-- ================= DASHBOARD ================= -->
 
           <section id="dashboard" class="content-panel active">
+            <div class="new-year-card" id="newYearCard">
+              <div class="new-year-card-tree" aria-hidden="true"></div>
+
+              <div class="new-year-text">
+                <strong id="newYearTitle"></strong>
+                <span id="newYearNote"></span>
+              </div>
+
+              <div class="new-year-clock" id="newYearClock" role="timer">
+                <div><b id="newYearDays">0</b><span>days</span></div>
+                <div><b id="newYearHours">00</b><span>hours</span></div>
+                <div><b id="newYearMinutes">00</b><span>minutes</span></div>
+                <div><b id="newYearSeconds">00</b><span>seconds</span></div>
+              </div>
+
+              <button class="new-year-launch" id="fireworksBtn" type="button">
+                🎆 Fireworks
+              </button>
+            </div>
+
             <div class="hero">
               <div class="hero-main">
                 <div class="eyebrow">Today's mission</div>
@@ -656,6 +691,14 @@
                   <button class="icon-btn" id="effectsBtn" type="button">
                     ❄️ Fun effects: On
                   </button>
+                  <button
+                    class="icon-btn"
+                    id="newYearSettingsBtn"
+                    type="button"
+                    hidden
+                  >
+                    🎆 New Year look: On
+                  </button>
                 </div>
               </div>
 
@@ -668,6 +711,8 @@
               </div>
             </div>
           </section>
+
+          <div class="new-year-forest" aria-hidden="true"></div>
 
           <div class="lesson-modal" id="lessonModal" aria-hidden="true">
             <section
