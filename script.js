@@ -1570,8 +1570,8 @@ function effectsEnabled() {
 function snowColor() {
   // White snow is invisible on the light theme's white chat box.
   return document.documentElement.dataset.theme === "light"
-    ? "#a9c6cc"
-    : "#f2f8f8";
+    ? "#b4b9bc"
+    : "#f7f7f7";
 }
 
 /**
@@ -1772,7 +1772,7 @@ function updateSnow() {
     createSnowScene(
       hero,
       () => ({ left: 0, right: hero.clientWidth, top: hero.clientHeight }),
-      () => "#f2f8f8",
+      () => "#f7f7f7",
     ),
   );
 
@@ -1811,7 +1811,7 @@ function celebrate() {
   const height = (canvas.height = window.innerHeight);
   const context = canvas.getContext("2d");
 
-  const colors = ["#62c2b6", "#f2b84b", "#4a86d8", "#cf6a80", "#e9efed"];
+  const colors = ["#5bb98c", "#f2b84b", "#4a86d8", "#cf6a80", "#c6c6c6"];
   const pieces = Array.from({ length: 110 }, (_, i) => {
     const fromLeft = i % 2 === 0;
     return {

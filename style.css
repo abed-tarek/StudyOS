@@ -4,27 +4,28 @@
 ======================================== */
 
 :root {
-  --physics: #4a86d8;
-  --math: #2a9d9a;
-  --chem: #d9962f;
-  --english: #cf6a80;
-  --arabic: #cc5a49;
+  --physics: #7d7d7d;
+  --math: #8f8f8f;
+  --chem: #6e6e6e;
+  --english: #9c9c9c;
+  --arabic: #5f5f5f;
 
-  --accent: #1f7d78;
-  --accent2: #62c2b6;
+  --accent: #f2f2f2;
+  --accent2: #c6c6c6;
+  --on-accent: #141414;
 
   --green: #20b486;
   --orange: #f59e0b;
   --red: #ef6262;
 
-  --bg: #0f1516;
-  --surface: #161e20;
-  --surface2: #1e292b;
+  --bg: #101010;
+  --surface: #191919;
+  --surface2: #242424;
 
-  --text: #e9efed;
-  --muted: #9caeac;
+  --text: #f0f0f0;
+  --muted: #a6a6a6;
 
-  --line: #2a383a;
+  --line: #333333;
 
   --shadow: 0 16px 45px rgba(0, 0, 0, 0.22);
 }
@@ -32,16 +33,18 @@
 /* LIGHT MODE */
 
 [data-theme="light"] {
-  --accent2: #1c6d69;
+  --accent: #1c1c1c;
+  --accent2: #4d4d4d;
+  --on-accent: #ffffff;
 
-  --bg: #f4f6f3;
+  --bg: #f5f5f5;
   --surface: #ffffff;
-  --surface2: #ebf0ed;
+  --surface2: #ececec;
 
-  --text: #1a2726;
-  --muted: #586b69;
+  --text: #1a1a1a;
+  --muted: #626262;
 
-  --line: #dbe4e0;
+  --line: #dedede;
 
   --shadow: 0 16px 45px rgba(20, 30, 50, 0.08);
 }
@@ -138,13 +141,13 @@ select {
 
   place-items: center;
 
-  color: white;
+  color: var(--on-accent);
 
   font-weight: 900;
 
   font-size: 18px;
 
-  box-shadow: 0 8px 20px #1f7d7833;
+  box-shadow: 0 8px 20px #0003;
 }
 
 .brand strong {
@@ -222,7 +225,7 @@ select {
 
   right: 16px;
 
-  background: linear-gradient(135deg, #123634, #1c5f5b);
+  background: linear-gradient(135deg, #1f1f1f, #3b3b3b);
 
   color: white;
 
@@ -234,7 +237,7 @@ select {
 .side-bottom p {
   font-size: 12px;
 
-  color: #cfe3df;
+  color: #d6d6d6;
 
   line-height: 1.5;
 }
@@ -371,15 +374,15 @@ select {
 
   border-color: var(--accent);
 
-  color: white;
+  color: var(--on-accent);
 
   font-weight: 750;
 }
 
 .danger {
-  background: #ef4444;
+  background: #c74545;
 
-  border-color: #ef4444;
+  border-color: #c74545;
 
   color: white;
 
@@ -401,7 +404,7 @@ select {
 }
 
 .hero-main {
-  background: linear-gradient(135deg, #102e2f, #1c5f5b);
+  background: linear-gradient(135deg, #1b1b1b, #404040);
 
   color: white;
 
@@ -417,7 +420,7 @@ select {
 }
 
 .hero-main .eyebrow {
-  color: #8fd3c9;
+  color: #c6c6c6;
 }
 
 .hero-main h2 {
@@ -429,7 +432,7 @@ select {
 }
 
 .hero-main p {
-  color: #d3e4e0;
+  color: #d6d6d6;
 
   max-width: 570px;
 
@@ -451,7 +454,7 @@ select {
 .hero-stat span {
   font-size: 11px;
 
-  color: #b3cdc8;
+  color: #bdbdbd;
 
   display: block;
 
@@ -1075,7 +1078,7 @@ select {
 }
 
 .subject-tab.active {
-  color: white;
+  color: var(--on-accent);
 
   border-color: transparent;
 
@@ -1298,7 +1301,7 @@ select {
 
   aspect-ratio: 16 / 9;
 
-  background: color-mix(in srgb, var(--cover) 45%, #10151d);
+  background: color-mix(in srgb, var(--cover) 45%, #141414);
 
   display: flex;
 
@@ -1390,7 +1393,7 @@ select {
 
   background: white;
 
-  color: #17625e;
+  color: #1a1a1a;
 
   cursor: pointer;
 
@@ -1710,7 +1713,7 @@ select {
 .video-box {
   width: min(1100px, 96vw);
 
-  background: #141c1e;
+  background: #191919;
 
   border-radius: 20px;
 
@@ -1732,7 +1735,7 @@ select {
 
   color: white;
 
-  border-bottom: 1px solid #2a383a;
+  border-bottom: 1px solid #333333;
 }
 
 .video-header strong {
@@ -1780,7 +1783,7 @@ select {
 
   text-align: center;
 
-  color: #9caeac;
+  color: #a6a6a6;
 
   font-size: 12px;
 }
@@ -2367,6 +2370,24 @@ select {
 .pomodoro-guide p {
   color: var(--muted);
   line-height: 1.65;
+}
+
+/* ========================================
+   GRAYSCALE EMOJI ICONS
+======================================== */
+
+.nav button,
+.actions .icon-btn,
+.top h1,
+.subject-icon,
+.subject-tab,
+.thumb-icon,
+.day .task,
+.ai-dashboard-card strong,
+.ai-chat-header strong,
+.ai-chat-empty > span,
+#effectsBtn {
+  filter: grayscale(1);
 }
 
 /* ========================================
