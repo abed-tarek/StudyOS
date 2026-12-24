@@ -1885,11 +1885,10 @@ function toggleEffects() {
 }
 
 /* ========================================
-   NEW YEAR LOOK (page snow, leaves, trees, lights, countdown & fireworks)
+   NEW YEAR LOOK (page snow, trees, lights, countdown & fireworks)
 ======================================== */
 
 const NEW_YEAR_COLORS = ["#ef6262", "#f2b84b", "#5bb98c", "#4a90e2", "#b57be0"];
-const LEAF_COLORS = ["#3f9a63", "#d9962f", "#c9573f"];
 let pageSnow = null;
 let newYearTimer = 0;
 // The year the countdown was heading for, to notice midnight passing.
@@ -1944,42 +1943,7 @@ function createFlakeImage(color, isCrystal) {
   return image;
 }
 
-/** Draws one leaf with a stem and a middle vein. */
-function createLeafImage(color) {
-  const image = document.createElement("canvas");
-  image.width = image.height = 48;
-  const context = image.getContext("2d");
-  context.translate(24, 24);
-  context.fillStyle = color;
-  context.beginPath();
-  context.moveTo(0, -22);
-  context.bezierCurveTo(17, -10, 14, 10, 0, 15);
-  context.bezierCurveTo(-14, 10, -17, -10, 0, -22);
-  context.fill();
-  context.strokeStyle = color;
-  context.lineWidth = 3;
-  context.beginPath();
-  context.moveTo(0, 13);
-  context.lineTo(2, 23);
-  context.stroke();
-  context.strokeStyle = "rgba(255, 255, 255, 0.55)";
-  context.lineWidth = 1.5;
-  context.beginPath();
-  context.moveTo(0, -16);
-  context.lineTo(0, 12);
-  for (const y of [-7, 1]) {
-    context.moveTo(-7, y - 4);
-    context.lineTo(0, y + 2);
-    context.lineTo(7, y - 4);
-  }
-  context.stroke();
-  return image;
-}
-
-/**
- * Endless light snow with a few leaves over the whole window.
- * The pointer brushes it aside.
- */
+/** Endless light snow over the whole window. The pointer brushes it aside. */
 function createPageSnow() {
   const canvas = document.createElement("canvas");
   canvas.className = "page-snow";
@@ -2003,23 +1967,6 @@ function createPageSnow() {
     images = {
       dot: createFlakeImage(color, false),
       crystal: createFlakeImage(color, true),
-      ...LEAF_COLORS.map(createLeafImage),
-    };
-  }
-
-  function newLeaf() {
-    return {
-      x: Math.random() * width,
-      y: Math.random() * height,
-      radius: 7 + Math.random() * 4,
-      image: Math.floor(Math.random() * LEAF_COLORS.length),
-      isLeaf: true,
-      alpha: 0.85,
-      speed: 26 + Math.random() * 18,
-      push: 0,
-      sway: Math.random() * Math.PI * 2,
-      angle: Math.random() * Math.PI * 2,
-      spin: (Math.random() - 0.5) * 2,
     };
   }
 
@@ -2054,10 +2001,7 @@ function createPageSnow() {
       Math.min(110, Math.max(28, (width * height) / 13000)),
     );
     flakes = flakes.slice(0, wanted);
-    while (flakes.length < wanted) {
-      // Every seventh one is a leaf.
-      flakes.push(flakes.length % 7 === 3 ? newLeaf() : newFlake());
-    }
+    while (flakes.length < wanted) flakes.push(newFlake());
   }
 
   function movePointer(event) {
@@ -2082,7 +2026,7 @@ function createPageSnow() {
       flake.push *= 1 - 2 * seconds;
       flake.sway += seconds * 1.3;
       flake.angle += flake.spin * seconds;
-      flake.x += (wind + Math.sin(flake.sway) * (flake.isLeaf ? 34 : 14) + flake.push) * seconds;
+      flake.x += (wind + Math.sin(flake.sway) * 14 + flake.push) * seconds;
       flake.y += flake.speed * seconds;
 
       if (flake.y > height + 12) {
@@ -2096,8 +2040,6 @@ function createPageSnow() {
       context.globalAlpha = flake.alpha;
       context.translate(flake.x, flake.y);
       context.rotate(flake.angle);
-      // A leaf turns over as it falls.
-      if (flake.isLeaf) context.scale(0.45 + 0.55 * Math.abs(Math.cos(flake.sway)), 1);
       context.drawImage(
         images[flake.image],
         -flake.radius,
