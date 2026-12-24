@@ -1791,6 +1791,119 @@ function renderToday() {
 }
 
 /* ========================================
+   LESSON THUMBNAILS
+======================================== */
+
+// Bunny Stream (mediadelivery.net) serves thumbnails from a separate host for
+// each video library, and each library has its own rule about the referrer.
+// Lessons from a library that is not listed here show the subject cover.
+const BUNNY_LIBRARIES = {
+  159923: {
+    thumbnailHost: "vz-602afc53-530.b-cdn.net",
+    referrerPolicy: "no-referrer",
+  },
+  799521: {
+    thumbnailHost: "vz-54a1c377-a60.b-cdn.net",
+    referrerPolicy: "strict-origin-when-cross-origin",
+  },
+};
+
+const vimeoThumbnails = new Map();
+const failedThumbnails = new Set();
+
+function subjectIcon(subject) {
+  return subjects.find(([name]) => name === subject)?.[1] || "📚";
+}
+
+function isHostOrSubdomain(host, domain) {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+function lessonThumbnail(lessonUrl) {
+  let url;
+  try {
+    url = new URL(normalizeVideoUrl(lessonUrl));
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname.split("/").filter(Boolean);
+
+  if (isHostOrSubdomain(host, "youtube.com") && path[0] === "embed" && path[1]) {
+    return { src: `https://i.ytimg.com/vi/${path[1]}/hqdefault.jpg` };
+  }
+
+  // Path: /embed/LIBRARY_ID/VIDEO_ID or /play/LIBRARY_ID/VIDEO_ID
+  if (isHostOrSubdomain(host, "mediadelivery.net") && path[2]) {
+    const library = BUNNY_LIBRARIES[path[1]];
+    if (!library) return null;
+    return {
+      src: `https://${library.thumbnailHost}/${path[2]}/thumbnail.jpg`,
+      referrerPolicy: library.referrerPolicy,
+    };
+  }
+
+  // A Vimeo thumbnail address can't be built from the video ID.
+  if (isHostOrSubdomain(host, "vimeo.com")) return { vimeoUrl: url.href };
+
+  return null;
+}
+
+function loadVimeoThumbnail(vimeoUrl) {
+  if (!vimeoThumbnails.has(vimeoUrl)) {
+    const endpoint = `https://vimeo.com/api/oembed.json?width=640&url=${encodeURIComponent(vimeoUrl)}`;
+    vimeoThumbnails.set(
+      vimeoUrl,
+      fetch(endpoint)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => safeLessonUrl(data?.thumbnail_url))
+        .catch(() => ""),
+    );
+  }
+  return vimeoThumbnails.get(vimeoUrl);
+}
+
+function showThumbnail(thumb, src, referrerPolicy = "") {
+  if (!src || failedThumbnails.has(src)) return;
+
+  const image = new Image();
+  image.className = "thumb-image";
+  image.alt = "";
+  image.decoding = "async";
+  image.referrerPolicy = referrerPolicy;
+
+  const useCover = () => {
+    failedThumbnails.add(src);
+    image.remove();
+  };
+  image.addEventListener("error", useCover);
+  image.addEventListener("load", () => {
+    // YouTube sends a 120px placeholder when the video no longer exists.
+    if (image.naturalWidth <= 120) useCover();
+    else thumb.classList.add("has-image");
+  });
+
+  image.src = src;
+  thumb.prepend(image);
+}
+
+function loadLessonThumbnails(container) {
+  container.querySelectorAll(".thumb[data-lesson-url]").forEach((thumb) => {
+    const thumbnail = lessonThumbnail(thumb.dataset.lessonUrl);
+    delete thumb.dataset.lessonUrl;
+    if (!thumbnail) return;
+
+    if (thumbnail.vimeoUrl) {
+      loadVimeoThumbnail(thumbnail.vimeoUrl).then((src) => {
+        if (thumb.isConnected) showThumbnail(thumb, src);
+      });
+    } else {
+      showThumbnail(thumb, thumbnail.src, thumbnail.referrerPolicy);
+    }
+  });
+}
+
+/* ========================================
    LESSON RENDERING
 ======================================== */
 
@@ -1879,7 +1992,8 @@ function renderLessons() {
 
       return `
         <article class="lesson ${subject.toLowerCase()}">
-          <div class="thumb">
+          <div class="thumb" ${isPortal || !safeUrl ? "" : `data-lesson-url="${url}"`}>
+            <span class="thumb-icon" aria-hidden="true">${subjectIcon(lesson[0])}</span>
             <b>${subject} · ${title}</b>
             ${isPortal || !safeUrl ? "" : `<button class="play" data-video="${lessonIndex}" type="button" title="Play lesson" aria-label="Play ${title}">▶</button>`}
           </div>
@@ -1921,6 +2035,9 @@ function renderLessons() {
       </section>`;
     })
     .join("");
+
+  // Collapsed chapters load their thumbnails when they are opened.
+  $$(".lesson-chapter-content.is-expanded").forEach(loadLessonThumbnails);
 
   $$(".play").forEach((button) => {
     button.addEventListener("click", () => {
@@ -1973,6 +2090,7 @@ function renderLessons() {
         content.classList.toggle("is-expanded", !isExpanded);
         content.setAttribute("aria-hidden", String(isExpanded));
         content.inert = isExpanded;
+        if (!isExpanded) loadLessonThumbnails(content);
       }
       if (chapter?.key) {
         if (isExpanded) collapsedLessonChapters.add(chapter.key);
