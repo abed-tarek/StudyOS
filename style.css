@@ -4,27 +4,27 @@
 ======================================== */
 
 :root {
-  --physics: #4f8cff;
-  --math: #8b5cf6;
-  --chem: #f59e0b;
-  --english: #ec4899;
-  --arabic: #ef4444;
+  --physics: #4a86d8;
+  --math: #2a9d9a;
+  --chem: #d9962f;
+  --english: #cf6a80;
+  --arabic: #cc5a49;
 
-  --accent: #6c5ce7;
-  --accent2: #8b7cf6;
+  --accent: #1f7d78;
+  --accent2: #62c2b6;
 
   --green: #20b486;
   --orange: #f59e0b;
   --red: #ef6262;
 
-  --bg: #0d1117;
-  --surface: #151b23;
-  --surface2: #1b2330;
+  --bg: #0f1516;
+  --surface: #161e20;
+  --surface2: #1e292b;
 
-  --text: #edf2f7;
-  --muted: #9aa7b8;
+  --text: #e9efed;
+  --muted: #9caeac;
 
-  --line: #283241;
+  --line: #2a383a;
 
   --shadow: 0 16px 45px rgba(0, 0, 0, 0.22);
 }
@@ -32,14 +32,16 @@
 /* LIGHT MODE */
 
 [data-theme="light"] {
-  --bg: #f5f7fb;
+  --accent2: #1c6d69;
+
+  --bg: #f4f6f3;
   --surface: #ffffff;
-  --surface2: #f0f3f8;
+  --surface2: #ebf0ed;
 
-  --text: #18212f;
-  --muted: #6c7788;
+  --text: #1a2726;
+  --muted: #586b69;
 
-  --line: #e3e8ef;
+  --line: #dbe4e0;
 
   --shadow: 0 16px 45px rgba(20, 30, 50, 0.08);
 }
@@ -130,7 +132,7 @@ select {
 
   border-radius: 13px;
 
-  background: linear-gradient(135deg, var(--accent), #a99eff);
+  background: var(--accent);
 
   display: grid;
 
@@ -142,7 +144,7 @@ select {
 
   font-size: 18px;
 
-  box-shadow: 0 8px 20px #6c5ce733;
+  box-shadow: 0 8px 20px #1f7d7833;
 }
 
 .brand strong {
@@ -220,7 +222,7 @@ select {
 
   right: 16px;
 
-  background: linear-gradient(135deg, #211a4f, #44339b);
+  background: linear-gradient(135deg, #123634, #1c5f5b);
 
   color: white;
 
@@ -232,7 +234,7 @@ select {
 .side-bottom p {
   font-size: 12px;
 
-  color: #d8d3ff;
+  color: #cfe3df;
 
   line-height: 1.5;
 }
@@ -399,7 +401,7 @@ select {
 }
 
 .hero-main {
-  background: linear-gradient(135deg, #17152d, #40338f);
+  background: linear-gradient(135deg, #102e2f, #1c5f5b);
 
   color: white;
 
@@ -414,6 +416,10 @@ select {
   overflow: hidden;
 }
 
+.hero-main .eyebrow {
+  color: #8fd3c9;
+}
+
 .hero-main h2 {
   font-size: 29px;
 
@@ -423,7 +429,7 @@ select {
 }
 
 .hero-main p {
-  color: #d5d0f2;
+  color: #d3e4e0;
 
   max-width: 570px;
 
@@ -445,7 +451,7 @@ select {
 .hero-stat span {
   font-size: 11px;
 
-  color: #bcb7db;
+  color: #b3cdc8;
 
   display: block;
 
@@ -715,7 +721,7 @@ select {
 .search:focus {
   border-color: var(--accent);
 
-  box-shadow: 0 0 0 3px #6c5ce722;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .filter {
@@ -974,7 +980,7 @@ select {
 .app-form textarea:focus {
   border-color: var(--accent);
   outline: none;
-  box-shadow: 0 0 0 3px #6c5ce722;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .form-wide {
@@ -1073,7 +1079,7 @@ select {
 
   border-color: transparent;
 
-  background: linear-gradient(135deg, #6c5ce7, #ec4899);
+  background: var(--accent);
 
   box-shadow: 0 9px 22px rgba(40, 50, 80, 0.18);
 }
@@ -1193,7 +1199,7 @@ select {
 
 .lesson-chapter-toggle[aria-expanded="true"] .lesson-chapter-chevron {
   transform: rotate(180deg);
-  color: var(--accent);
+  color: var(--accent2);
 }
 
 .lesson-chapter-actions,
@@ -1384,7 +1390,7 @@ select {
 
   background: white;
 
-  color: #40338f;
+  color: #17625e;
 
   cursor: pointer;
 
@@ -1408,7 +1414,7 @@ select {
 
   font-weight: 800;
 
-  color: var(--accent);
+  color: var(--accent2);
 
   text-transform: uppercase;
 }
@@ -1704,7 +1710,7 @@ select {
 .video-box {
   width: min(1100px, 96vw);
 
-  background: #111722;
+  background: #141c1e;
 
   border-radius: 20px;
 
@@ -1726,7 +1732,7 @@ select {
 
   color: white;
 
-  border-bottom: 1px solid #283241;
+  border-bottom: 1px solid #2a383a;
 }
 
 .video-header strong {
@@ -1774,7 +1780,7 @@ select {
 
   text-align: center;
 
-  color: #9aa7b8;
+  color: #9caeac;
 
   font-size: 12px;
 }
@@ -1829,7 +1835,7 @@ select {
   padding: 20px 22px;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: linear-gradient(115deg, var(--surface), rgba(108, 92, 231, 0.12));
+  background: linear-gradient(115deg, var(--surface), color-mix(in srgb, var(--accent) 12%, transparent));
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -1960,8 +1966,8 @@ select {
 
 .ai-message.user {
   align-self: flex-end;
-  border-color: rgba(108, 92, 231, 0.4);
-  background: rgba(108, 92, 231, 0.16);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .ai-message.error {
@@ -2031,7 +2037,7 @@ select {
   padding: 0.55em 0.85em;
   border-left: 3px solid var(--accent);
   border-radius: 0 8px 8px 0;
-  background: rgba(108, 92, 231, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--muted);
 }
 
@@ -2146,7 +2152,7 @@ select {
 .ai-compose textarea:focus,
 .ai-tutor-controls input:focus,
 .ai-tutor-controls select:focus {
-  outline: 2px solid rgba(108, 92, 231, 0.45);
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
   outline-offset: 1px;
 }
 
@@ -2229,7 +2235,7 @@ select {
 .pomodoro-mode:focus-visible,
 .pomodoro-controls button:focus-visible,
 .focus-page-heading button:focus-visible {
-  outline: 3px solid rgba(108, 92, 231, 0.55);
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
 }
 
@@ -2256,7 +2262,7 @@ select {
 
 .pomodoro-mode.active {
   border-color: var(--accent);
-  background: rgba(108, 92, 231, 0.14);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .pomodoro-mode small {
@@ -2361,6 +2367,47 @@ select {
 .pomodoro-guide p {
   color: var(--muted);
   line-height: 1.65;
+}
+
+/* ========================================
+   FUN EFFECTS (snow & celebration)
+======================================== */
+
+.hero-main > :not(.snow-canvas) {
+  position: relative;
+  z-index: 1;
+}
+
+.ai-chat-shell {
+  position: relative;
+}
+
+.snow-canvas,
+.celebration-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.snow-canvas {
+  transition: opacity 0.9s ease;
+}
+
+.snow-canvas.is-melting {
+  opacity: 0;
+}
+
+.celebration-canvas {
+  position: fixed;
+  z-index: 9500;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 /* ========================================

@@ -1547,8 +1547,333 @@ function toggleTheme() {
   localStorage.setItem("studyos_theme", next);
 
   updateThemeButton();
+  updateSnow();
 
   toast(next === "dark" ? "Dark mode enabled 🌙" : "Light mode enabled ☀️");
+}
+
+/* ========================================
+   FUN EFFECTS (snow & celebration)
+======================================== */
+
+const SNOWFALL_SECONDS = 16;
+const SNOW_COLUMN_WIDTH = 4;
+const snowScenes = new Map();
+
+function effectsEnabled() {
+  const saved = localStorage.getItem("studyos_effects");
+  if (saved) return saved === "on";
+  // Respect the device's "reduce motion" setting until the user chooses.
+  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function snowColor() {
+  // White snow is invisible on the light theme's white chat box.
+  return document.documentElement.dataset.theme === "light"
+    ? "#a9c6cc"
+    : "#f2f8f8";
+}
+
+/**
+ * Lets snow fall inside `host` and settle on a ledge.
+ * `getLedge` returns { left, right, top } in pixels, relative to the host.
+ */
+function createSnowScene(host, getLedge, getColor) {
+  const canvas = document.createElement("canvas");
+  canvas.className = "snow-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  host.append(canvas);
+
+  const context = canvas.getContext("2d");
+  let width = 0;
+  let height = 0;
+  let ledge = { left: 0, right: 0, top: 0 };
+  let heap = [];
+  let flakes = [];
+  let elapsed = 0;
+  let spawnBudget = 0;
+  let previousTime = 0;
+  let frame = 0;
+  let removed = false;
+
+  function newFlake(x, y, extra = {}) {
+    const radius = 1 + Math.random() * 1.9;
+    return {
+      x,
+      y,
+      radius,
+      speed: 26 + radius * 17,
+      sway: Math.random() * Math.PI * 2,
+      lift: 0,
+      ...extra,
+    };
+  }
+
+  function measure() {
+    width = host.clientWidth;
+    height = host.clientHeight;
+    if (!width || !height) return;
+
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+    ledge = getLedge();
+    const columns = Math.max(
+      2,
+      Math.ceil((ledge.right - ledge.left) / SNOW_COLUMN_WIDTH) + 1,
+    );
+    const oldHeap = heap;
+    heap = Array.from(
+      { length: columns },
+      (_, i) => oldHeap[Math.floor((i * oldHeap.length) / columns)] || 0,
+    );
+  }
+
+  function settle(flake) {
+    const center = Math.round((flake.x - ledge.left) / SNOW_COLUMN_WIDTH);
+    for (let offset = -3; offset <= 3; offset++) {
+      const column = center + offset;
+      if (column < 0 || column >= heap.length) continue;
+      // Keep the pile thin, and rounded off at both ends.
+      const edge = Math.min(column, heap.length - 1 - column);
+      const limit = Math.min(11, edge * 1.6);
+      const growth = flake.radius * 0.75 * (1 - Math.abs(offset) / 4);
+      heap[column] = Math.min(limit, heap[column] + growth);
+    }
+  }
+
+  function update(seconds) {
+    elapsed += seconds;
+    if (elapsed < SNOWFALL_SECONDS) {
+      spawnBudget += seconds * Math.min(32, width / 28);
+      while (spawnBudget >= 1) {
+        spawnBudget -= 1;
+        flakes.push(newFlake(Math.random() * width, -5));
+      }
+    }
+
+    flakes = flakes.filter((flake) => {
+      flake.sway += seconds * 1.6;
+      flake.x += Math.sin(flake.sway) * 12 * seconds;
+      flake.lift = Math.max(0, flake.lift - 260 * seconds);
+      flake.y += (flake.speed - flake.lift) * seconds;
+
+      const overLedge = flake.x >= ledge.left && flake.x <= ledge.right;
+      if (overLedge) {
+        const column = Math.round((flake.x - ledge.left) / SNOW_COLUMN_WIDTH);
+        if (flake.y >= ledge.top - (heap[column] || 0)) {
+          settle(flake);
+          return false;
+        }
+      }
+      return flake.y < height + 6;
+    });
+  }
+
+  function draw() {
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = getColor();
+
+    context.globalAlpha = 0.95;
+    context.beginPath();
+    context.moveTo(ledge.left, ledge.top);
+    heap.forEach((depth, i) => {
+      const x = Math.min(ledge.right, ledge.left + i * SNOW_COLUMN_WIDTH);
+      context.lineTo(x, ledge.top - depth);
+    });
+    context.lineTo(ledge.right, ledge.top);
+    context.fill();
+
+    context.globalAlpha = 0.65;
+    flakes.forEach((flake) => {
+      context.beginPath();
+      context.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+      context.fill();
+    });
+  }
+
+  function tick(time) {
+    frame = 0;
+    // The page is hidden: wait for resume().
+    if (removed || !host.clientWidth) return;
+    const seconds = Math.min(0.05, (time - previousTime) / 1000);
+    previousTime = time;
+    update(seconds);
+    draw();
+    if (flakes.length || elapsed < SNOWFALL_SECONDS) {
+      frame = requestAnimationFrame(tick);
+    }
+  }
+
+  function resume() {
+    if (removed || frame || !host.clientWidth) return;
+    previousTime = performance.now();
+    frame = requestAnimationFrame(tick);
+  }
+
+  const resizeObserver = new ResizeObserver(() => {
+    measure();
+    resume();
+  });
+  resizeObserver.observe(host);
+  measure();
+  resume();
+
+  return {
+    resume,
+    /** Knocks a little snow off the ledge. */
+    shake() {
+      if (!host.clientWidth) return;
+      heap.forEach((depth, i) => {
+        if (depth < 2) return;
+        heap[i] = depth * 0.9;
+        if (Math.random() < 0.05) {
+          flakes.push(
+            newFlake(
+              ledge.left + i * SNOW_COLUMN_WIDTH,
+              ledge.top - depth - 2,
+              { lift: 90 + Math.random() * 90 },
+            ),
+          );
+        }
+      });
+      resume();
+    },
+    melt() {
+      canvas.classList.add("is-melting");
+      window.setTimeout(() => this.remove(), 900);
+    },
+    remove() {
+      removed = true;
+      cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      canvas.remove();
+    },
+  };
+}
+
+function setSnow(name, wanted, create) {
+  const scene = snowScenes.get(name);
+  if (wanted && !scene) snowScenes.set(name, create());
+  else if (wanted) scene.resume();
+  else if (scene) {
+    snowScenes.delete(name);
+    scene.melt();
+  }
+}
+
+function updateSnow() {
+  const enabled = effectsEnabled();
+
+  const hero = $(".hero-main");
+  setSnow("hero", enabled && $("#dashboard").classList.contains("active"), () =>
+    createSnowScene(
+      hero,
+      () => ({ left: 0, right: hero.clientWidth, top: hero.clientHeight }),
+      () => "#f2f8f8",
+    ),
+  );
+
+  // Snow marks a new chat, and melts once the conversation starts.
+  const isNewChat = !tutorConversation.length && !tutorLoading;
+  const chat = $(".ai-chat-shell");
+  setSnow(
+    "chat",
+    enabled && isNewChat && $("#ai-tutor").classList.contains("active"),
+    () =>
+      createSnowScene(
+        chat,
+        () => {
+          const box = $("#tutorMessage").getBoundingClientRect();
+          const frame = chat.getBoundingClientRect();
+          return {
+            left: box.left - frame.left + 5,
+            right: box.right - frame.left - 5,
+            top: box.top - frame.top,
+          };
+        },
+        snowColor,
+      ),
+  );
+}
+
+function celebrate() {
+  if (!effectsEnabled()) return;
+  $(".celebration-canvas")?.remove();
+
+  const canvas = document.createElement("canvas");
+  canvas.className = "celebration-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  document.body.append(canvas);
+  const width = (canvas.width = window.innerWidth);
+  const height = (canvas.height = window.innerHeight);
+  const context = canvas.getContext("2d");
+
+  const colors = ["#62c2b6", "#f2b84b", "#4a86d8", "#cf6a80", "#e9efed"];
+  const pieces = Array.from({ length: 110 }, (_, i) => {
+    const fromLeft = i % 2 === 0;
+    return {
+      x: fromLeft ? 0 : width,
+      y: height * 0.85,
+      vx: (fromLeft ? 1 : -1) * (0.15 + Math.random() * 0.6) * width,
+      vy: -(0.6 + Math.random() * 0.75) * height,
+      size: 5 + Math.random() * 6,
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - 0.5) * 12,
+      color: colors[i % colors.length],
+    };
+  });
+
+  const duration = 2.4;
+  const startTime = performance.now();
+  let previousTime = startTime;
+
+  function tick(time) {
+    if (!canvas.isConnected) return;
+    const age = (time - startTime) / 1000;
+    const seconds = Math.min(0.05, Math.max(0, time - previousTime) / 1000);
+    previousTime = time;
+    if (age > duration) {
+      canvas.remove();
+      return;
+    }
+    context.clearRect(0, 0, width, height);
+    context.globalAlpha = Math.min(1, (duration - age) * 1.6);
+    pieces.forEach((piece) => {
+      piece.vy += height * 1.15 * seconds;
+      piece.vx *= 1 - 0.9 * seconds;
+      piece.x += piece.vx * seconds;
+      piece.y += piece.vy * seconds;
+      piece.angle += piece.spin * seconds;
+      context.save();
+      context.translate(piece.x, piece.y);
+      context.rotate(piece.angle);
+      context.fillStyle = piece.color;
+      context.fillRect(
+        -piece.size / 2,
+        -piece.size / 4,
+        piece.size,
+        piece.size / 2,
+      );
+      context.restore();
+    });
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+function updateEffectsButton() {
+  $("#effectsBtn").textContent =
+    `❄️ Fun effects: ${effectsEnabled() ? "On" : "Off"}`;
+}
+
+function toggleEffects() {
+  localStorage.setItem("studyos_effects", effectsEnabled() ? "off" : "on");
+  updateEffectsButton();
+  updateSnow();
+  celebrate();
 }
 
 /* ========================================
@@ -2163,6 +2488,7 @@ async function toggleLesson(id, isCompleted) {
     }
     renderCurrentStreak();
     toast(isCompleted ? "Lesson completed ✓" : "Lesson reopened");
+    if (isCompleted) celebrate();
   } catch (error) {
     if (!isCurrentAuthContext(authContext)) return;
     if (wasCompleted) completed.add(id);
@@ -2726,6 +3052,7 @@ function renderTutorConversation() {
     .querySelectorAll(".ai-message.assistant .ai-message-content")
     .forEach(renderTutorMath);
   messages.scrollTop = messages.scrollHeight;
+  updateSnow();
 }
 
 async function tutorErrorMessage(error) {
@@ -3062,6 +3389,7 @@ function completeFocusTimer() {
   if (completedMode === "focus") {
     focusTimer.mode = "shortBreak";
     focusTimer.remainingMs = focusTimerDurationMs("shortBreak");
+    celebrate();
     const message = "Focus session complete! Time for a break.";
     $("#focusTimerStatus").textContent = message;
     notifyFocusTimerFinished(message);
@@ -3178,6 +3506,7 @@ function showPage(pageId) {
   };
 
   $("#pageTitle").textContent = titles[pageId] || "StudyOS";
+  updateSnow();
 }
 
 /* ========================================
@@ -3269,6 +3598,10 @@ $("#dbSearch").addEventListener("input", renderDatabase);
 $("#themeBtn").addEventListener("click", toggleTheme);
 
 $("#settingsThemeBtn").addEventListener("click", toggleTheme);
+$("#effectsBtn").addEventListener("click", toggleEffects);
+$("#tutorMessage").addEventListener("input", () => {
+  snowScenes.get("chat")?.shake();
+});
 
 /* VIDEO CLOSE */
 
@@ -3848,6 +4181,7 @@ $("#resetBtn").addEventListener("click", () => {
 
 function initializeApp() {
   loadTheme();
+  updateEffectsButton();
   setAuthMode("signin");
   renderSubjects();
   renderToday();
