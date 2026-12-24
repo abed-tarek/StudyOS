@@ -3669,13 +3669,13 @@ textarea {
   }
 }
 
-/* PHONES HELD SIDEWAYS: a slimmer tab bar */
-
 @media (max-width: 359px) {
   .new-year-card-tree {
     display: none;
   }
 }
+
+/* PHONES HELD SIDEWAYS: a slimmer tab bar */
 
 @media (max-width: 1000px) and (max-height: 500px) {
   :root {
