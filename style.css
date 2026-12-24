@@ -4,27 +4,28 @@
 ======================================== */
 
 :root {
-  --physics: #4f8cff;
-  --math: #8b5cf6;
-  --chem: #f59e0b;
-  --english: #ec4899;
-  --arabic: #ef4444;
+  --physics: #7d7d7d;
+  --math: #8f8f8f;
+  --chem: #6e6e6e;
+  --english: #9c9c9c;
+  --arabic: #5f5f5f;
 
-  --accent: #6c5ce7;
-  --accent2: #8b7cf6;
+  --accent: #f2f2f2;
+  --accent2: #c6c6c6;
+  --on-accent: #141414;
 
   --green: #20b486;
   --orange: #f59e0b;
   --red: #ef6262;
 
-  --bg: #0d1117;
-  --surface: #151b23;
-  --surface2: #1b2330;
+  --bg: #101010;
+  --surface: #191919;
+  --surface2: #242424;
 
-  --text: #edf2f7;
-  --muted: #9aa7b8;
+  --text: #f0f0f0;
+  --muted: #a6a6a6;
 
-  --line: #283241;
+  --line: #333333;
 
   --shadow: 0 16px 45px rgba(0, 0, 0, 0.22);
 }
@@ -32,14 +33,18 @@
 /* LIGHT MODE */
 
 [data-theme="light"] {
-  --bg: #f5f7fb;
+  --accent: #1c1c1c;
+  --accent2: #4d4d4d;
+  --on-accent: #ffffff;
+
+  --bg: #f5f5f5;
   --surface: #ffffff;
-  --surface2: #f0f3f8;
+  --surface2: #ececec;
 
-  --text: #18212f;
-  --muted: #6c7788;
+  --text: #1a1a1a;
+  --muted: #626262;
 
-  --line: #e3e8ef;
+  --line: #dedede;
 
   --shadow: 0 16px 45px rgba(20, 30, 50, 0.08);
 }
@@ -130,19 +135,19 @@ select {
 
   border-radius: 13px;
 
-  background: linear-gradient(135deg, var(--accent), #a99eff);
+  background: var(--accent);
 
   display: grid;
 
   place-items: center;
 
-  color: white;
+  color: var(--on-accent);
 
   font-weight: 900;
 
   font-size: 18px;
 
-  box-shadow: 0 8px 20px #6c5ce733;
+  box-shadow: 0 8px 20px #0003;
 }
 
 .brand strong {
@@ -220,7 +225,7 @@ select {
 
   right: 16px;
 
-  background: linear-gradient(135deg, #211a4f, #44339b);
+  background: linear-gradient(135deg, #1f1f1f, #3b3b3b);
 
   color: white;
 
@@ -232,7 +237,7 @@ select {
 .side-bottom p {
   font-size: 12px;
 
-  color: #d8d3ff;
+  color: #d6d6d6;
 
   line-height: 1.5;
 }
@@ -369,15 +374,15 @@ select {
 
   border-color: var(--accent);
 
-  color: white;
+  color: var(--on-accent);
 
   font-weight: 750;
 }
 
 .danger {
-  background: #ef4444;
+  background: #c74545;
 
-  border-color: #ef4444;
+  border-color: #c74545;
 
   color: white;
 
@@ -399,7 +404,7 @@ select {
 }
 
 .hero-main {
-  background: linear-gradient(135deg, #17152d, #40338f);
+  background: linear-gradient(135deg, #1b1b1b, #404040);
 
   color: white;
 
@@ -414,6 +419,10 @@ select {
   overflow: hidden;
 }
 
+.hero-main .eyebrow {
+  color: #c6c6c6;
+}
+
 .hero-main h2 {
   font-size: 29px;
 
@@ -423,7 +432,7 @@ select {
 }
 
 .hero-main p {
-  color: #d5d0f2;
+  color: #d6d6d6;
 
   max-width: 570px;
 
@@ -445,7 +454,7 @@ select {
 .hero-stat span {
   font-size: 11px;
 
-  color: #bcb7db;
+  color: #bdbdbd;
 
   display: block;
 
@@ -715,7 +724,7 @@ select {
 .search:focus {
   border-color: var(--accent);
 
-  box-shadow: 0 0 0 3px #6c5ce722;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .filter {
@@ -974,7 +983,7 @@ select {
 .app-form textarea:focus {
   border-color: var(--accent);
   outline: none;
-  box-shadow: 0 0 0 3px #6c5ce722;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 .form-wide {
@@ -1069,11 +1078,11 @@ select {
 }
 
 .subject-tab.active {
-  color: white;
+  color: var(--on-accent);
 
   border-color: transparent;
 
-  background: linear-gradient(135deg, #6c5ce7, #ec4899);
+  background: var(--accent);
 
   box-shadow: 0 9px 22px rgba(40, 50, 80, 0.18);
 }
@@ -1193,7 +1202,7 @@ select {
 
 .lesson-chapter-toggle[aria-expanded="true"] .lesson-chapter-chevron {
   transform: rotate(180deg);
-  color: var(--accent);
+  color: var(--accent2);
 }
 
 .lesson-chapter-actions,
@@ -1292,7 +1301,7 @@ select {
 
   aspect-ratio: 16 / 9;
 
-  background: color-mix(in srgb, var(--cover) 45%, #10151d);
+  background: color-mix(in srgb, var(--cover) 45%, #141414);
 
   display: flex;
 
@@ -1384,7 +1393,7 @@ select {
 
   background: white;
 
-  color: #40338f;
+  color: #1a1a1a;
 
   cursor: pointer;
 
@@ -1408,7 +1417,7 @@ select {
 
   font-weight: 800;
 
-  color: var(--accent);
+  color: var(--accent2);
 
   text-transform: uppercase;
 }
@@ -1704,7 +1713,7 @@ select {
 .video-box {
   width: min(1100px, 96vw);
 
-  background: #111722;
+  background: #191919;
 
   border-radius: 20px;
 
@@ -1726,7 +1735,7 @@ select {
 
   color: white;
 
-  border-bottom: 1px solid #283241;
+  border-bottom: 1px solid #333333;
 }
 
 .video-header strong {
@@ -1774,7 +1783,7 @@ select {
 
   text-align: center;
 
-  color: #9aa7b8;
+  color: #a6a6a6;
 
   font-size: 12px;
 }
@@ -1829,7 +1838,7 @@ select {
   padding: 20px 22px;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: linear-gradient(115deg, var(--surface), rgba(108, 92, 231, 0.12));
+  background: linear-gradient(115deg, var(--surface), color-mix(in srgb, var(--accent) 12%, transparent));
   color: var(--text);
   font: inherit;
   text-align: left;
@@ -1960,8 +1969,8 @@ select {
 
 .ai-message.user {
   align-self: flex-end;
-  border-color: rgba(108, 92, 231, 0.4);
-  background: rgba(108, 92, 231, 0.16);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
 .ai-message.error {
@@ -2031,7 +2040,7 @@ select {
   padding: 0.55em 0.85em;
   border-left: 3px solid var(--accent);
   border-radius: 0 8px 8px 0;
-  background: rgba(108, 92, 231, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--muted);
 }
 
@@ -2146,7 +2155,7 @@ select {
 .ai-compose textarea:focus,
 .ai-tutor-controls input:focus,
 .ai-tutor-controls select:focus {
-  outline: 2px solid rgba(108, 92, 231, 0.45);
+  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
   outline-offset: 1px;
 }
 
@@ -2229,7 +2238,7 @@ select {
 .pomodoro-mode:focus-visible,
 .pomodoro-controls button:focus-visible,
 .focus-page-heading button:focus-visible {
-  outline: 3px solid rgba(108, 92, 231, 0.55);
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 2px;
 }
 
@@ -2256,7 +2265,7 @@ select {
 
 .pomodoro-mode.active {
   border-color: var(--accent);
-  background: rgba(108, 92, 231, 0.14);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .pomodoro-mode small {
@@ -2361,6 +2370,65 @@ select {
 .pomodoro-guide p {
   color: var(--muted);
   line-height: 1.65;
+}
+
+/* ========================================
+   GRAYSCALE EMOJI ICONS
+======================================== */
+
+.nav button,
+.actions .icon-btn,
+.top h1,
+.subject-icon,
+.subject-tab,
+.thumb-icon,
+.day .task,
+.ai-dashboard-card strong,
+.ai-chat-header strong,
+.ai-chat-empty > span,
+#effectsBtn {
+  filter: grayscale(1);
+}
+
+/* ========================================
+   FUN EFFECTS (snow & celebration)
+======================================== */
+
+.hero-main > :not(.snow-canvas) {
+  position: relative;
+  z-index: 1;
+}
+
+.ai-chat-shell {
+  position: relative;
+}
+
+.snow-canvas,
+.celebration-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.snow-canvas {
+  transition: opacity 0.9s ease;
+}
+
+.snow-canvas.is-melting {
+  opacity: 0;
+}
+
+.celebration-canvas {
+  position: fixed;
+  z-index: 9500;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 /* ========================================

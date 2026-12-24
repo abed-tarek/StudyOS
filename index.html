@@ -6,6 +6,10 @@
 
     <title>StudyOS — 3rd Secondary</title>
 
+    <link rel="icon" href="favicon.ico" sizes="32x32" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+
     <link rel="stylesheet" href="style.css" />
     <link
       rel="stylesheet"
@@ -657,11 +661,19 @@
               <div class="focus">
                 <h3>Appearance</h3>
 
-                <p>Switch between dark and light mode.</p>
+                <p>
+                  Switch between dark and light mode, or turn the snow and
+                  celebrations on and off.
+                </p>
 
-                <button class="primary" id="settingsThemeBtn">
-                  Toggle Theme
-                </button>
+                <div class="settings-actions">
+                  <button class="primary" id="settingsThemeBtn">
+                    Toggle Theme
+                  </button>
+                  <button class="icon-btn" id="effectsBtn" type="button">
+                    ❄️ Fun effects: On
+                  </button>
+                </div>
               </div>
 
               <div class="focus">
